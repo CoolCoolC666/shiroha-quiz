@@ -1489,7 +1489,7 @@ function normalizeQuestion(q,i=0){
       analysisText='答案：'+ansLabel+'。'+analysisText.replace(/^[。．.、，,：:；;\s]+/,'');
     }
   }
-  const normalizedQuestion={id:q.id||makeId('q',i),type,number:q.number||i+1,volume:q.volume||'',group:q.group||'',question:questionText,options,answer,analysis:analysisText,category:q.category||q.topic||q.group||'',images:structuredImages,score:Number(q.score||0)||undefined,subject:q.subject||'',grade:q.grade||'',difficulty:q.difficulty||'',knowledgePoints:Array.isArray(q.knowledgePoints)?q.knowledgePoints:[],tags:Array.isArray(q.tags)?q.tags:[],source:q.source||'',sourceFileId:q.sourceFileId||'',version:Number(q.version||1)||1,reviewStatus:q.reviewStatus||'approved',aiConfidence:q.aiConfidence==null?null:Number(q.aiConfidence),warnings:Array.isArray(q.warnings)?q.warnings:[],normalized:normalizeText(questionText)};
+  const normalizedQuestion={id:q.id||makeId('q',i),type,number:q.number||i+1,volume:q.volume||'',group:q.group||'',question:questionText,options,answer,analysis:analysisText,category:q.category||q.topic||q.group||'',images:structuredImages,score:Number(q.score||0)||undefined,subject:q.subject||'',grade:q.grade||'',difficulty:q.difficulty||'',knowledgePoints:Array.isArray(q.knowledgePoints)?q.knowledgePoints:[],tags:Array.isArray(q.tags)?q.tags:[],source:q.source||'',conceptEvidence:Array.isArray(q.conceptEvidence)?q.conceptEvidence.map(e=>({name:String(e&&e.name||''),basis:String(e&&e.basis||'')})).filter(e=>e.name):[],textbookQuote:typeof q.textbookQuote==='string'?q.textbookQuote:'',knowledgeKey:typeof q.knowledgeKey==='string'?q.knowledgeKey:'',knowledgePath:typeof q.knowledgePath==='string'?q.knowledgePath:'',volumeTitle:typeof q.volumeTitle==='string'?q.volumeTitle:(typeof q.topic==='string'?q.topic:''),sourceFileId:q.sourceFileId||'',version:Number(q.version||1)||1,reviewStatus:q.reviewStatus||'approved',aiConfidence:q.aiConfidence==null?null:Number(q.aiConfidence),warnings:Array.isArray(q.warnings)?q.warnings:[],normalized:normalizeText(questionText)};
   if(Array.isArray(q.blankAnswers))normalizedQuestion.blankAnswers=cloneBlankAnswersV58914(blankAnswersV58914);
   if(typeof q.chapterId==='string'&&q.chapterId.trim())normalizedQuestion.chapterId=q.chapterId.trim();
   // 保留原生批注的区域锚点和笔迹，供只读预览与跨端导出。
@@ -8508,7 +8508,7 @@ function initWebSplashV3(){
   stage.addEventListener('animationend',onEnded);
   skip?.addEventListener('click',finish,{once:true});
 }
-function init(){initWebSplashV3();upgradeState();ensureAiImportStateV99();ensureDefaultBank();ensureBankGroupUiV58();bindNav();bindStudy();bindEvents();bindMultiBlankEditorV58914();bindV25ToV28Events();ensureV25ToV28Panels();setupSidebarCollapse();renderBankSelect();renderAll();setupEnhancedDataToolsV23();updateShellLayoutByView();syncHomeVersionPromptV586();setTimeout(syncHomeVersionPromptV586,80);setTimeout(syncHomeVersionPromptV586,300);}
+function init(){initWebSplashV3();upgradeState();ensureAiImportStateV99();ensureDefaultBank();ensureBankGroupUiV58();bindNav();bindStudy();bindEvents();bindMultiBlankEditorV58914();bindV25ToV28Events();ensureV25ToV28Panels();setupSidebarCollapse();renderBankSelect();renderAll();restoreBuiltInBanksV252();setupEnhancedDataToolsV23();updateShellLayoutByView();syncHomeVersionPromptV586();setTimeout(syncHomeVersionPromptV586,80);setTimeout(syncHomeVersionPromptV586,300);}
 function defaultBank(){
   const qb=window.questionBank||{meta:{title:'内置题库（按需加载）'},questions:[]};
   const qs=Array.isArray(qb.questions)?qb.questions:[];
@@ -8539,7 +8539,11 @@ function upgradeState(){
   for(const bid of Object.keys(state.favorites)){state.favorites[bid]=Array.isArray(state.favorites[bid])?[...new Set(state.favorites[bid].filter(Boolean))]:[];}
   ensurePracticeScopeV8916();
 }
-function serializeState(){return JSON.stringify({...state,schemaVersion:CURRENT_SCHEMA_VERSION,favorites:state.favorites||{}})}
+function serializeState(){
+  // 内置题库体积过大（马原 1383 题约 3.7MB），localStorage 只存引用与作答状态，题目在启动/加载时按 builtInRef 重新读取。
+  const banks=(state.banks||[]).map(b=>b.builtInRef?{...b,questions:[],builtInLazy:true,questionCount:(b.questions||[]).length}:b);
+  return JSON.stringify({...state,banks,schemaVersion:CURRENT_SCHEMA_VERSION,favorites:state.favorites||{}})
+}
 function renderAll(){hydrateStudyState();ensureBankGroupUiV58();ensurePracticeScopeV8916();updateAiConnectionPillV99();syncAiImportActionV99();syncAiPreviewToolsV991();renderStats();renderBankSelect();renderMergeSelect();renderBankList();renderBankPreview();renderWrongBook();renderFavoritesPageV596();renderRecords();renderBankInputs();renderBuiltInPanelV252();renderPracticeScopeUiV8916();if(typeof renderExportBankSelectorV23==='function')renderExportBankSelectorV23();renderImportTargetBankOptionsV59();syncImportAppendUiV59();syncHomeVersionPromptV586();syncPracticeStartUiV58916(true);refreshStudy();}
 function bindV25ToV28Events(){
   ['#load-built-in-bank-btn','#load-built-in-bank-btn-banks'].forEach(sel=>{const btn=$(sel);if(btn)btn.onclick=()=>loadBuiltInBankV252();});
@@ -8551,15 +8555,16 @@ function ensureV25ToV28Panels(){
 function ensureBuiltInPanelV252(){
   if($('#builtin-bank-panel-v252'))return;
   const bankList=$('#bank-list');if(!bankList)return;
-  bankList.insertAdjacentHTML('beforebegin',`<div id="builtin-bank-panel-v252" class="builtin-bank-card-v252 compact-built-in-v33"><div class="section-head compact-head-v23"><div><h3>内置 C1 题库</h3><p class="muted">本地没有 C1 题库时，可重新加入。</p></div><button id="load-built-in-bank-btn-panel" class="primary" type="button">加载内置 C1 题库</button></div><div id="builtin-bank-status-v252" class="muted"></div></div>`);
+  bankList.insertAdjacentHTML('beforebegin',`<div id="builtin-bank-panel-v252" class="builtin-bank-card-v252 compact-built-in-v33"><div class="section-head compact-head-v23"><div><h3>内置题库</h3><p class="muted">本地没有内置题库时，可重新加载。</p></div><button id="load-built-in-bank-btn-panel" class="primary" type="button">加载内置题库</button></div><div id="builtin-bank-status-v252" class="muted"></div></div>`);
   $('#load-built-in-bank-btn-panel').onclick=()=>loadBuiltInBankV252();
 }
 function renderBuiltInPanelV252(){
   const panel=$('#builtin-bank-panel-v252');
   const el=$('#builtin-bank-status-v252');if(!el)return;
-  const has=state.banks.some(b=>b.id==='default-c1'&&(b.questions||[]).length>0)||state.banks.some(b=>/C1驾照科目一/.test(b.name||''));
-  if(panel)panel.hidden=!!has;
-  el.textContent=has?'已加载，可直接使用。':'当前未加入 C1 题库。';
+  const idx=Array.isArray(window.questionBankIndex)?window.questionBankIndex:[];
+  const missing=idx.filter(it=>{const b=state.banks.find(x=>x.id===builtInBankIdV252(it));return !b||!(b.questions||[]).length});
+  if(panel)panel.hidden=idx.length>0&&!missing.length;
+  el.textContent=idx.length?(missing.length?'待加载：'+missing.map(it=>it.name||it.id).join('、'):'已加载，可直接使用。'):'当前未加入内置题库。';
 }
 async function fetchJsonLocalV252(url){
   try{const res=await fetch(url,{cache:'no-store'});if(res.ok)return await res.json();throw new Error('HTTP '+res.status)}
@@ -8567,30 +8572,74 @@ async function fetchJsonLocalV252(url){
     return await new Promise((resolve,reject)=>{try{const xhr=new XMLHttpRequest();xhr.open('GET',url,true);xhr.overrideMimeType('application/json;charset=utf-8');xhr.onload=()=>{try{if(xhr.status===0||xhr.status>=200&&xhr.status<300)resolve(JSON.parse(xhr.responseText));else reject(new Error('XHR '+xhr.status))}catch(e){reject(e)}};xhr.onerror=()=>reject(fetchError);xhr.send()}catch(e){reject(fetchError||e)}});
   }
 }
+function builtInBankIdV252(item){if(!item||!item.id)return 'default-c1';return item.id==='c1-full'?'default-c1':String(item.id)}
+async function builtInIndexV252(){
+  try{const data=await fetchJsonLocalV252('data/banks-index.json');if(Array.isArray(data)&&data.length)return data}catch(_){}
+  return Array.isArray(window.questionBankIndex)?window.questionBankIndex:[];
+}
+async function fetchBuiltInDataV252(item){
+  try{const data=await fetchJsonLocalV252(item.file||'data/c1-full.json');if(data&&Array.isArray(data.questions))return data}catch(fetchErr){
+    if((!item.id||item.id==='c1-full')&&window.questionBank&&Array.isArray(window.questionBank.questions)){
+      warnDev('按需读取内置题库 JSON 失败，转用 question-bank.js 内置兜底数据。',fetchErr);return window.questionBank;
+    }
+    warnDev('读取内置题库失败：'+(item.name||item.id||item.file),fetchErr);
+  }
+  return null;
+}
+function builtInBankFromDataV252(item,data,prev){
+  const questions=(data.questions||[]).map((q,i)=>normalizeQuestion(q,i)).filter(q=>q.question);
+  if(!questions.length)return null;
+  return {...(prev||{}),id:builtInBankIdV252(item),name:prev?.name||data.meta?.title||item.name||'默认题库',groupName:prev?.groupName||'',createdAt:prev?.createdAt||now(),updatedAt:now(),questions,builtInLazy:false,builtInRef:item.file||''};
+}
 async function loadBuiltInBankV252(){
   try{
-    let data=null;
-    let item=null;
-    try{
-      const index=window.questionBankIndex||await fetchJsonLocalV252('data/banks-index.json');
-      item=(index||[])[0];
-      if(item) data=await fetchJsonLocalV252(item.file||'data/c1-full.json');
-    }catch(fetchErr){
-      warnDev('按需读取内置题库 JSON 失败，转用 question-bank.js 内置兜底数据。',fetchErr);
+    const index=await builtInIndexV252();
+    const loaded=[];
+    for(const item of index){
+      if(!item||!item.file)continue;
+      const bankId=builtInBankIdV252(item),prev=state.banks.find(b=>b.id===bankId);
+      const data=await fetchBuiltInDataV252(item);
+      if(!data)continue;
+      const bank=builtInBankFromDataV252(item,data,prev);
+      if(!bank)continue;
+      if(prev)state.banks[state.banks.findIndex(b=>b.id===bankId)]=bank;else state.banks.push(bank);
+      loaded.push(bank);
     }
-    if(!data && window.questionBank && Array.isArray(window.questionBank.questions)){
-      data=window.questionBank;
-      item=(window.questionBankIndex||[])[0]||{name:data.meta?.title||'C1 驾照科目一模拟练习题库'};
-    }
-    if(!data)throw new Error('未找到内置题库数据');
-    const questions=(data.questions||[]).map((q,i)=>normalizeQuestion(q,i)).filter(q=>q.question);
-    if(!questions.length)throw new Error('内置题库为空');
-    const bank={id:'default-c1',name:data.meta?.title||item?.name||'默认题库',groupName:'',createdAt:now(),updatedAt:now(),questions,builtInLazy:false};
-    const old=state.banks.findIndex(b=>b.id==='default-c1'||b.builtInLazy);
-    if(old>=0)state.banks[old]=bank;else state.banks.push(bank);
+    if(!loaded.length)throw new Error('未找到内置题库数据');
     state.settings={...(state.settings||{}),suppressDefaultBank:false};
-    setPracticeBankScopeV8916(bank.id,true);saveSilent();renderAll();toast(`已加载内置题库：${bank.name}，共 ${bank.questions.length} 题。`,'ok');
+    const target=loaded.find(b=>b.id==='mzy-2023')||loaded[0];
+    setPracticeBankScopeV8916(target.id,true);saveSilent();renderAll();
+    toast(`已加载内置题库：${loaded.map(b=>b.name+'（'+b.questions.length+' 题）').join('、')}。`,'ok');
   }catch(e){warnDev('加载内置题库失败',e);toast('加载内置题库失败：'+e.message,'danger')}
+}
+let builtInRestorePromiseV252=null;
+async function restoreBuiltInBanksV252(){
+  if(builtInRestorePromiseV252)return builtInRestorePromiseV252;
+  builtInRestorePromiseV252=(async()=>{
+    try{
+      const index=await builtInIndexV252();
+      let changed=false,activateMzy=false;
+      for(const item of index){
+        if(!item||!item.file)continue;
+        const bankId=builtInBankIdV252(item),prev=state.banks.find(b=>b.id===bankId);
+        // 已有题目且不是压缩占位的题库不覆盖，保留用户导入/编辑的题库。
+        if(prev&&!prev.builtInLazy&&(prev.questions||[]).length)continue;
+        const data=await fetchBuiltInDataV252(item);
+        if(!data)continue;
+        const bank=builtInBankFromDataV252(item,data,prev);
+        if(!bank)continue;
+        if(prev)state.banks[state.banks.findIndex(b=>b.id===bankId)]=bank;else state.banks.push(bank);
+        changed=true;
+        if(bankId==='mzy-2023'&&!prev)activateMzy=true;
+      }
+      if(changed){
+        if(activateMzy){setPracticeBankScopeV8916('mzy-2023',true)}
+        else ensurePracticeScopeV8916();
+        saveSilent();renderAll();
+      }
+    }catch(e){warnDev('恢复内置题库失败',e)}
+  })();
+  return builtInRestorePromiseV252;
 }
 function readCustomCountV60(selector,fallback=20){
   const el=selector?$(selector):null;const raw=el?Number(el.value):NaN;const n=Number.isFinite(raw)?Math.floor(raw):Number(fallback||20);
@@ -8818,12 +8867,25 @@ function lockPracticeInputs(){
     if(option)option.style.cursor='default';
   });
 }
+function conceptEvidenceHtmlV2026(q){
+  if(!q)return '';
+  const kps=Array.isArray(q.knowledgePoints)?q.knowledgePoints.filter(Boolean):[];
+  const ev=Array.isArray(q.conceptEvidence)?q.conceptEvidence:[];
+  if(!kps.length&&!ev.length&&!q.textbookQuote&&!q.knowledgePath)return '';
+  let html='<div class="concept-box-v2026">';
+  if(kps.length)html+='<div class="concept-tags-v2026"><span class="concept-label-v2026">知识点</span>'+kps.map(k=>`<span class="concept-chip-v2026">${esc(k)}</span>`).join('')+'</div>';
+  else if(q.knowledgePath)html+='<div class="concept-tags-v2026"><span class="concept-label-v2026">知识点</span><span class="concept-chip-v2026">本节未标注概念标签</span></div>';
+  if(q.knowledgePath)html+=`<div class="concept-path-v2026">${esc(q.knowledgePath)}</div>`;
+  if(ev.length)html+='<details class="concept-detail-v2026" open><summary>概念依据（教材原句）</summary>'+ev.map(e=>`<div class="concept-evidence-row-v2026"><b>${esc(e.name||'')}</b><span>${esc(e.basis||'')}</span></div>`).join('')+'</details>';
+  if(q.textbookQuote||q.source)html+=`<details class="concept-detail-v2026"><summary>教材原文${q.source?' · '+esc(q.source):''}</summary><div class="concept-quote-v2026">${esc(q.textbookQuote||'本题未附教材引文')}</div></details>`;
+  return html+'</div>';
+}
 function showAnsweredStateV26(q,st){
   lockPracticeInputs();
   focusStudy(null,null);
   const order=sessionOptionOrder(practice,currentPracticeItemV8916());
   markOptions('#practice-card',q,st.chosen||[]);
-  $('#p-feedback').innerHTML=`<div class="feedback ${st.revealed?'warn':st.correct?'ok':'bad'}"><b>${st.revealed?'已显示参考答案':st.correct?'✓ 回答正确':'✕ 这题要再看一遍'}</b>${isMultiBlankQuestionV58914(q)?renderMultiBlankComparisonV58914(q.blankAnswers,st.chosen||[],true):'｜'+feedbackAnswerHtmlV58914(q,st.chosen||[],order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}</div>`;
+  $('#p-feedback').innerHTML=`<div class="feedback ${st.revealed?'warn':st.correct?'ok':'bad'}"><b>${st.revealed?'已显示参考答案':st.correct?'✓ 回答正确':'✕ 这题要再看一遍'}</b>${isMultiBlankQuestionV58914(q)?renderMultiBlankComparisonV58914(q.blankAnswers,st.chosen||[],true):'｜'+feedbackAnswerHtmlV58914(q,st.chosen||[],order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}${conceptEvidenceHtmlV2026(q)}</div>`;
   const sub=$('#p-submit'),rev=$('#p-reveal');if(sub)sub.disabled=true;if(rev)rev.disabled=true;renderPracticeAiPanelV613();
 }
 function showSubjectiveFeedback(item,chosen,reveal){lockPracticeInputs();focusStudy(null,null);const q=practiceQuestionV8916(item),key=practiceItemKeyV8916(item),user=chosen.join('；')||'未填写';setPracticeAnswerStateV26(key,{chosen,revealed:!!reveal});$('#p-feedback').innerHTML=`<div class="feedback warn"><b>你的作答：</b><div class="q-multiline-text">${renderQuestionContent(user)}</div><b>参考答案：</b><div class="q-multiline-text">${renderQuestionContent(q.answer.join('；')||'未提供')}</div>${q.analysis?'<b>解析：</b><div class="q-multiline-text">'+renderQuestionContent(q.analysis)+'</div>':''}<div class="actions"><button class="primary" id="p-self-right">判为正确</button><button class="danger" id="p-self-wrong">判为错误</button></div></div>`;$('#p-submit').disabled=true;$('#p-reveal').disabled=true;$('#p-self-right').onclick=()=>{recordPracticeAnswer(item,chosen,true);$('#p-self-right').disabled=true;$('#p-self-wrong').disabled=true;saveSilent();renderStats();renderPracticeQuestion()};$('#p-self-wrong').onclick=()=>{recordPracticeAnswer(item,chosen,false);$('#p-self-right').disabled=true;$('#p-self-wrong').disabled=true;saveSilent();renderStats();renderPracticeQuestion()};renderPracticeAiPanelV613()}
@@ -9865,7 +9927,7 @@ function submitExam(auto){
 function renderExamResult(rec){
   const typeRows=Object.entries(rec.byType||{}).map(([t,v])=>`<tr><td>${label(t)}</td><td>${v.correct}/${v.total}</td><td>${Number(v.score.toFixed? v.score.toFixed(1):v.score)}/${v.fullScore}</td></tr>`).join('');
   let html=`<div class="exam-focus-head"><div><b>考试结果</b><span>${esc(rec.name||'模拟考试')}</span></div><div class="exam-head-actions"><button class="primary focus-mini-btn" id="exam-back-setup" type="button">返回考试设置</button></div></div><div class="score-card"><div class="metric"><span>得分</span><b>${rec.score}/${rec.totalScore}</b></div><div class="metric"><span>结果</span><b>${rec.passed?'合格':'未合格'}</b></div><div class="metric"><span>正确率</span><b>${rec.accuracy}%</b></div><div class="metric"><span>用时</span><b>${rec.duration}秒</b></div></div><div class="notice ${rec.passed?'ok':'warn'}">${esc(rec.name||'模拟考试')}：及格线 ${rec.passScore} 分，${rec.autoSubmitted?'系统已自动交卷。':'已交卷。'}</div>${typeRows?`<div class="table-wrap"><table><thead><tr><th>题型</th><th>正确</th><th>得分</th></tr></thead><tbody>${typeRows}</tbody></table></div>`:''}`;
-  exam.items.forEach((item,i)=>{const q=examQuestionV113(item),key=examItemKeyV113(item),ans=exam.answers[key]||[],order=sessionOptionOrder(exam,item);html+=`<div class="exam-q" data-result-qid="${esc(key)}">${questionHtml(examRenderQuestionV113(item),true,i+1,order)}<div class="feedback ${sameAnswerForQuestion(q,ans,q.answer)?'ok':'bad'}">${feedbackAnswerHtmlV58914(q,ans,order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}</div></div>`});
+  exam.items.forEach((item,i)=>{const q=examQuestionV113(item),key=examItemKeyV113(item),ans=exam.answers[key]||[],order=sessionOptionOrder(exam,item);html+=`<div class="exam-q" data-result-qid="${esc(key)}">${questionHtml(examRenderQuestionV113(item),true,i+1,order)}<div class="feedback ${sameAnswerForQuestion(q,ans,q.answer)?'ok':'bad'}">${feedbackAnswerHtmlV58914(q,ans,order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}${conceptEvidenceHtmlV2026(q)}</div></div>`});
   $('#exam-card').innerHTML=html;
   $('#exam-back-setup').onclick=()=>exitExamFocus();
   exam.items.forEach(item=>{const q=examQuestionV113(item),key=examItemKeyV113(item);markOptions(`#exam-card [data-result-qid="${CSS.escape(key)}"]`,q,exam.answers[key]||[])});
@@ -10296,6 +10358,8 @@ function renderReport(items,groups,banks){
   const f=reportState, tab=f.tab, root=$('#report-body'), exam=tab===3;
   const change=(fields,reset=false)=>{
     Object.assign(f,reset?reportFilters():{},fields);
+    // 概念分组默认看全部题目，避免零错题时默认的“高频错题”筛出空列表、无法从概念发起专项练习。
+    if(fields.group===3)f.kind=4;
     renderInsights();
   };
   const mode=$('#insight-mode');
@@ -10380,19 +10444,29 @@ function renderReport(items,groups,banks){
       const repeat=repeatHits(hits),acc=hitAccuracy(repeat);
       html+=`<div class="card">${reportValues([['错题数',new Set(wrong.map(h=>h.key)).size],['错后再答',repeat.length+' 次'],['再答正确率',pct(acc)],['重复错误率',pct(acc==null?null:100-acc)]])}<small>仅统计所选时期内答错之后的下一次已判分作答。</small></div>`;
       const bankMap=new Map(banks.map(b=>[b.id,b]));
-      function part(key){
+      function partInfo(key){
         const item=source.get(key),h=byKey.get(key)?.[0],b=bankMap.get(item?.bankId||h?.d.sourceBankId||h?.r.bankId);
-        const q=item?.question||h?.d.nativeQuestion,name=b?.name||h?.d.sourceBankName||'历史题库';
-        return [name,name+' · '+(b?.chapters?.find(c=>c.id===q?.chapterId)?.title||'未分章节'),label(q?.type||h?.d.type)][f.group];
+        const q=item?.question||h?.d.nativeQuestion;
+        return {item,h,q,b,name:b?.name||h?.d.sourceBankName||'历史题库'};
       }
-      const sections=[...groupStudy(hits,h=>part(h.key))].sort((a,b)=>(hitAccuracy(a[1])??101)-(hitAccuracy(b[1])??101));
-      html+=card('表现对比',options(['题库','章节','题型'],'group',true)+`<div class="report-sections">${sections.map(([name,a])=>
+      function partKeys(key){
+        const {item,h,q,b,name}=partInfo(key);
+        if(f.group===3){
+          const kps=Array.isArray(q?.knowledgePoints)?q.knowledgePoints.filter(Boolean):[];
+          return (kps.length?kps:['未标注概念']).map(n=>'概念 · '+n);
+        }
+        return [[name,name+' · '+(b?.chapters?.find(c=>c.id===q?.chapterId)?.title||q?.volumeTitle||'未分章节'),label(q?.type||h?.d.type)][f.group]];
+      }
+      const sectionHits=new Map();
+      for(const h of hits)for(const name of partKeys(h.key)){if(!sectionHits.has(name))sectionHits.set(name,[]);sectionHits.get(name).push(h)}
+      const sections=[...sectionHits].sort((a,b)=>(hitAccuracy(a[1])??101)-(hitAccuracy(b[1])??101)||errorCount(b[1])-errorCount(a[1]));
+      html+=card('表现对比',options(['题库','章节','题型','概念'],'group',true)+(f.group===3?'<small>按题目所挂概念（可多标签）聚合；正确率只计已判分作答，点击某个概念可筛出对应题目做专项练习。</small>':'')+`<div class="report-sections">${sections.map(([name,a])=>
         action(()=>change({part:name===f.part?'':name,checked:new Set()}),`<span>${esc(name)} · ${a.length} 次</span><progress value="${hitAccuracy(a)||0}" max="100"></progress><b>${pct(hitAccuracy(a))}</b>`,'study-task',name===f.part)).join('')||'暂无作答记录'}</div>`);
       const stars=new Set(banks.flatMap(b=>getFavoriteIdsV27(b.id).map(id=>b.id+'#'+id)));
       const keys=f.category>=0?groups[f.category].map(practiceItemKeyV8916):
         [wrong.map(h=>h.key),[...byKey].filter(([,a])=>errorCount(a.filter(h=>h.graded).slice(0,2))===2).map(([k])=>k),
           repeat.filter(h=>!h.d.correct).map(h=>h.key),wrong.filter(h=>stars.has(h.key)).map(h=>h.key),[...source.keys()]][f.kind];
-      entries=sortQuestionEntries([...new Set(keys)].filter(k=>!f.part||part(k)===f.part).map(k=>[k,byKey.get(k)||[]]),f.sort,source,seenKeys());
+      entries=sortQuestionEntries([...new Set(keys)].filter(k=>!f.part||partKeys(k).includes(f.part)).map(k=>[k,byKey.get(k)||[]]),f.sort,source,seenKeys());
       controls=`<div class="report-pills">${['高频错题','连续答错','错后仍错','收藏错题','全部题目'].map((name,i)=>action(()=>change({kind:i,category:-1,checked:new Set()}),name,'ghost',f.category<0&&f.kind===i)).join('')}</div>`+
         options(studyStates,'category')+'<small>题目状态按当前题库展示，作答数据依照上方筛选。正确率只计已判分作答。</small>'+
         options(['错误最多','正确率最低','最久未练','未练优先','题库顺序'],'sort');
@@ -10524,7 +10598,7 @@ function showRecord(row,target){
     box.innerHTML=details.slice(from,from+20).map((d,i)=>`<article><b>第 ${from+i+1} 题 · ${esc(d.sourceBankName||record.bankName)} · ${secondsText(d.elapsedMs)}</b>
       <p>${renderQuestionContent(d.nativeQuestion?.question||d.question)}</p>
       <div>作答　${renderRecordAnswerCellV58914(d,'user')}　参考　${renderRecordAnswerCellV58914(d,'answer')}</div>
-      ${d.nativeQuestion?.analysis?`<p class="muted">${esc(d.nativeQuestion.analysis)}</p>`:''}</article>`).join('');
+      ${d.nativeQuestion?.analysis?`<p class="muted">${esc(d.nativeQuestion.analysis)}</p>`:''}${conceptEvidenceHtmlV2026(d.nativeQuestion)}</article>`).join('');
     box.querySelectorAll('article').forEach((el,i)=>{
       const d=details[from+i],key=reportKey(record,d);
       if(!d.questionId&&!d.nativeQuestion?.id)return;

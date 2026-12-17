@@ -36,6 +36,10 @@ apps/web/shiroha_quiz_v23_data_tools_patch/
 releases/
 apps/shiroha-quiz-*.zip
 
+# MCP local state and generated/imported banks
+apps/mcp/.state/
+apps/mcp/banks/
+
 # Local temporary zip archives
 shiroha_quiz_*.zip
 apps/android/app/src/main.zip
