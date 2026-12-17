@@ -3,18 +3,22 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const web=path.join(__dirname,'..');
+const KEY='shiroha_quiz_state_v28_4_c1';
+const GROUP='马克思主义基本原理（2023版）';
 const source=fs.readFileSync(path.join(web,'app.js'),'utf8');
 const test=source
   .replace(/\ninit\(\);\s*\n\}\)\(\);/, '\nglobalThis.api={state,normalizeQuestion,serializeState,conceptEvidenceHtmlV2026,builtInBankIdV252,restoreBuiltInBanksV252,ensureDefaultBank,upgradeState};})();')
-  .replace('setPracticeBankScopeV8916(target.id,true);saveSilent();renderAll();', 'setPracticeBankScopeV8916(target.id,true);saveSilent();')
-  .replace('else ensurePracticeScopeV8916();\n        saveSilent();renderAll();', 'else ensurePracticeScopeV8916();\n        saveSilent();');
+  .replaceAll('saveSilent();renderAll();', 'saveSilent();');
 assert.ok(test.includes('globalThis.api={state,'), 'test shim: init() export marker not found');
-assert.ok(!test.includes('saveSilent();renderAll();\n      }'), 'test shim: restore renderAll not neutralised');
-const files={'data/banks-index.json':fs.readFileSync(path.join(web,'data/banks-index.json'),'utf8'),
-  'data/mzy-full.json':fs.readFileSync(path.join(web,'data/mzy-full.json'),'utf8'),
-  'data/c1-full.json':fs.readFileSync(path.join(web,'data/c1-full.json'),'utf8')};
-const bank=JSON.parse(files['data/mzy-full.json']);
-const raw=bank.questions[0];
+assert.ok(!test.includes('saveSilent();renderAll();'), 'test shim: renderAll after save not neutralised');
+const index=JSON.parse(fs.readFileSync(path.join(web,'data/banks-index.json'),'utf8'));
+const files={'data/banks-index.json':fs.readFileSync(path.join(web,'data/banks-index.json'),'utf8')};
+for(const it of index) files[it.file]=fs.readFileSync(path.join(web,it.file),'utf8');
+files['data/mzy-full.json']=fs.readFileSync(path.join(web,'data/mzy-full.json'),'utf8');
+const full=JSON.parse(files['data/mzy-full.json']);
+const raw=full.questions[0];
+const econFirst=JSON.parse(files['data/mzy-2023-economics.json']).questions[0].id;
+const philFirst=JSON.parse(files['data/mzy-2023-philosophy.json']).questions[0].id;
 function makeContext(initial){
   const store={...(initial||{})};
   const context={console,window:{},document:{querySelector:()=>null},performance:{now:()=>0},
@@ -53,32 +57,85 @@ async function main(){
   assert.equal(stored.banks[0].questionCount,2);
   assert.equal(stored.banks[0].builtInRef,'data/mzy-full.json');
   assert.equal(api.state.banks[0].questions.length,2,'live questions must not be mutated');
+
+  // 1) 全新用户：按模块拆成同一一级分组下的 4 个内置题库，默认范围为整组 1383 题
   const ctx=makeContext();
   ctx.api.state.banks=[];ctx.api.state.activeBankId='';ctx.api.state.settings={};ctx.api.state.records=[];
   ctx.api.ensureDefaultBank();
   await ctx.api.restoreBuiltInBanksV252();
-  const mzy=ctx.api.state.banks.find(b=>b.id==='mzy-2023');
-  const c1=ctx.api.state.banks.find(b=>b.id==='default-c1');
-  assert.ok(mzy&&c1,'both built-in banks loaded');
-  assert.equal(mzy.questions.length,1383);
-  assert.equal(c1.questions.length,393);
-  assert.equal(mzy.builtInLazy,false);
-  assert.equal(mzy.builtInRef,'data/mzy-full.json');
-  assert.equal(ctx.api.state.activeBankId,'mzy-2023');
-  assert.equal(ctx.api.state.settings.practiceScope.value,'mzy-2023');
-  assert.equal(mzy.questions[0].knowledgePoints[0],raw.knowledgePoints[0],'question concept fields survive restore');
-  const persisted=ctx.store['shiroha_quiz_state_v28_4_c1'];
-  assert.ok(persisted&&persisted.length<200000,'persisted state excludes built-in question bodies, got '+(persisted&&persisted.length));
+  const byId=id=>ctx.api.state.banks.find(b=>b.id===id);
+  const c1=byId('default-c1');
+  assert.ok(c1&&c1.questions.length===393,'C1 built-in kept');
+  assert.equal(byId('mzy-2023'),undefined,'old combined bank id retired');
+  const mods=[['mzy-2023-intro',52],['mzy-2023-philosophy',753],['mzy-2023-economics',467],['mzy-2023-socialism',111]];
+  for(const [id,count] of mods){
+    const b=byId(id);
+    assert.ok(b,'module bank loaded: '+id);
+    assert.equal(b.questions.length,count,id+' count');
+    assert.equal(b.groupName,GROUP,id+' groupName');
+    assert.equal(b.builtInLazy,false);
+    assert.equal(b.builtInVersion,2);
+  }
+  assert.equal(ctx.api.state.activeBankId,'mzy-2023-philosophy');
+  assert.equal(JSON.stringify(ctx.api.state.settings.practiceScope),JSON.stringify({type:'group',value:GROUP}));
+  const scopeBanks=ctx.api.state.banks.filter(b=>b.groupName===GROUP);
+  assert.equal(scopeBanks.reduce((s,b)=>s+b.questions.length,0),1383,'group scope total');
+  const pq=byId('mzy-2023-philosophy').questions[0];
+  assert.equal(JSON.stringify(pq.knowledgePoints),JSON.stringify(JSON.parse(files['data/mzy-2023-philosophy.json']).questions[0].knowledgePoints),'concept fields survive module restore');
+  const persisted=ctx.store[KEY];
+  assert.ok(persisted&&persisted.length<200000,'persisted state slim, got '+(persisted&&persisted.length));
   assert.ok(!persisted.includes('燕子低飞'),'persisted state has no question text');
   const saved=JSON.parse(persisted);
-  assert.equal(saved.banks.find(b=>b.id==='mzy-2023').questionCount,1383);
-  const ctx2=makeContext({'shiroha_quiz_state_v28_4_c1':persisted});
-  assert.equal(ctx2.api.state.banks.find(b=>b.id==='mzy-2023').questions.length,0,'before restore questions are lazy');
+  assert.equal(saved.banks.find(b=>b.id==='mzy-2023-philosophy').questionCount,753);
+  assert.equal(JSON.stringify(saved.settings.practiceScope),JSON.stringify({type:'group',value:GROUP}));
+  const ctx2=makeContext({[KEY]:persisted});
+  const lazy=ctx2.api.state.banks.find(b=>b.id==='mzy-2023-philosophy');
+  assert.equal(lazy.questions.length,0,'before restore module bank is lazy');
+  assert.equal(lazy.builtInLazy,true);
   await ctx2.api.restoreBuiltInBanksV252();
-  const m2=ctx2.api.state.banks.find(b=>b.id==='mzy-2023');
-  assert.equal(m2.questions.length,1383,'after restore questions reloaded');
-  assert.equal(m2.builtInLazy,false);
-  assert.equal(ctx2.api.state.activeBankId,'mzy-2023');
-  console.log('MZY bank: normalize fields, concept block, localStorage slimming, restore and reload passed');
+  assert.equal(ctx2.api.state.banks.find(b=>b.id==='mzy-2023-philosophy').questions.length,753,'after restore module reloaded');
+  assert.equal(ctx2.api.state.banks.find(b=>b.id==='mzy-2023-philosophy').builtInLazy,false);
+  assert.equal(ctx2.api.state.activeBankId,'mzy-2023-philosophy');
+  assert.equal(JSON.stringify(ctx2.api.state.settings.practiceScope),JSON.stringify({type:'group',value:GROUP}));
+
+  // 2) 旧版用户：单个 mzy-2023 题库的进度/记录/错题/收藏/范围迁到模块题库
+  const oldBank={id:'mzy-2023',name:'马克思主义基本原理（2023版）题库',groupName:'',questions:[],builtInLazy:true,builtInRef:'data/mzy-full.json',questionCount:1383,practicedIds:[philFirst,econFirst]};
+  const oldState={schemaVersion:1,banks:[oldBank],activeBankId:'mzy-2023',
+    wrongBook:{'mzy-2023':[{id:philFirst,wrongCount:1},{id:econFirst,wrongCount:2}]},
+    favorites:{'mzy-2023':[philFirst]},
+    crossPlatformMeta:{favoriteQuestions:{'mzy-2023':{[philFirst]:{favoritedAt:123}}}},
+    records:[
+      {id:'r-mix',mode:'练习',bankId:'mzy-2023',scopeType:'BANK',total:2,answered:2,correct:1,wrong:1,details:[
+        {questionId:philFirst,sourceBankId:'mzy-2023',sourceBankName:'旧',chosen:['A'],correct:true},
+        {questionId:econFirst,sourceBankId:'mzy-2023',sourceBankName:'旧',chosen:['B'],correct:false}]},
+      {id:'r-one',mode:'练习',bankId:'mzy-2023',scopeType:'BANK',total:1,answered:1,correct:1,wrong:0,details:[
+        {questionId:philFirst,sourceBankId:'mzy-2023',sourceBankName:'旧',chosen:['A'],correct:true}]}
+    ],
+    settings:{practiceScope:{type:'bank',value:'mzy-2023'}}};
+  const mc=makeContext({[KEY]:JSON.stringify(oldState)});
+  await mc.api.restoreBuiltInBanksV252();
+  const st=mc.api.state;
+  assert.equal(st.banks.some(b=>b.id==='mzy-2023'),false,'old combined bank removed');
+  for(const [id,count] of mods) assert.equal(st.banks.find(b=>b.id===id).questions.length,count);
+  assert.equal(JSON.stringify(st.settings.practiceScope),JSON.stringify({type:'group',value:GROUP}),'old bank scope -> group scope');
+  assert.equal(st.activeBankId,'mzy-2023-philosophy','old active bank -> module bank');
+  assert.equal(st.wrongBook['mzy-2023'],undefined,'old wrongBook key removed');
+  assert.equal(st.wrongBook['mzy-2023-philosophy'].length,1);
+  assert.equal(st.wrongBook['mzy-2023-economics'][0].wrongCount,2);
+  assert.equal(st.favorites['mzy-2023'],undefined);
+  assert.deepEqual(JSON.parse(JSON.stringify(st.favorites['mzy-2023-philosophy'])),[philFirst]);
+  assert.equal(st.crossPlatformMeta.favoriteQuestions['mzy-2023'],undefined);
+  assert.equal(st.crossPlatformMeta.favoriteQuestions['mzy-2023-philosophy'][philFirst].favoritedAt,123);
+  assert.ok(st.banks.find(b=>b.id==='mzy-2023-philosophy').practicedIds.includes(philFirst));
+  assert.ok(st.banks.find(b=>b.id==='mzy-2023-economics').practicedIds.includes(econFirst));
+  const rmix=st.records.find(r=>r.id==='r-mix'),rone=st.records.find(r=>r.id==='r-one');
+  assert.equal(rmix.details[0].sourceBankId,'mzy-2023-philosophy');
+  assert.equal(rmix.details[1].sourceBankId,'mzy-2023-economics');
+  assert.equal(rmix.bankId,'');
+  assert.equal(rmix.scopeType,'GROUP');
+  assert.equal(rone.bankId,'mzy-2023-philosophy');
+  assert.equal(rone.details[0].sourceBankId,'mzy-2023-philosophy');
+  assert.equal(st.wrongBook['mzy-2023-philosophy'][0].id,philFirst);
+  console.log('MZY split: normalize fields, concept block, localStorage slimming, module group restore, reload and old-state migration passed');
 }
 main().catch(e=>{console.error(e);process.exit(1)});

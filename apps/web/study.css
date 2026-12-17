@@ -180,4 +180,6 @@ html[data-study-mode=dark] body #settings .card .ghost {background:var(--bg)!imp
 .concept-evidence-row-v2026 b {font-size:13px}
 .concept-evidence-row-v2026 span {color:var(--ink)}
 .concept-quote-v2026 {margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--blue2);white-space:pre-wrap;word-break:break-word;color:var(--ink)}
+.bank-preview-concepts-v2026 {display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.bank-preview-concepts-v2026 .concept-chip-v2026 {font-size:11px;padding:1px 7px}
 

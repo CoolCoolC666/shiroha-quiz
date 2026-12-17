@@ -7,10 +7,39 @@
     "description": "默认题库改为C1驾照科目一模拟练习题库。题目为公开科目一题库常见考点整理与通用练习题，不作为官方最新全量题库。"
   },
   {
-    "id": "mzy-2023",
-    "name": "马克思主义基本原理（2023版）题库",
-    "count": 1383,
-    "file": "data/mzy-full.json",
-    "description": "《马克思主义基本原理（2023版）》题库，含概念级知识点标签与教材依据。"
+    "id": "mzy-2023-intro",
+    "name": "导论",
+    "count": 52,
+    "file": "data/mzy-2023-intro.json",
+    "group": "马克思主义基本原理（2023版）",
+    "version": 2,
+    "description": "《马克思主义基本原理（2023版）》导论部分，含概念级知识点标签与教材依据。"
+  },
+  {
+    "id": "mzy-2023-philosophy",
+    "name": "哲学",
+    "count": 753,
+    "file": "data/mzy-2023-philosophy.json",
+    "group": "马克思主义基本原理（2023版）",
+    "version": 2,
+    "description": "《马克思主义基本原理（2023版）》哲学部分，含概念级知识点标签与教材依据。"
+  },
+  {
+    "id": "mzy-2023-economics",
+    "name": "政治经济学",
+    "count": 467,
+    "file": "data/mzy-2023-economics.json",
+    "group": "马克思主义基本原理（2023版）",
+    "version": 2,
+    "description": "《马克思主义基本原理（2023版）》政治经济学部分，含概念级知识点标签与教材依据。"
+  },
+  {
+    "id": "mzy-2023-socialism",
+    "name": "科学社会主义",
+    "count": 111,
+    "file": "data/mzy-2023-socialism.json",
+    "group": "马克思主义基本原理（2023版）",
+    "version": 2,
+    "description": "《马克思主义基本原理（2023版）》科学社会主义部分，含概念级知识点标签与教材依据。"
   }
 ]

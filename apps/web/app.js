@@ -1350,7 +1350,7 @@ function renderBankToolbarV28(){
   sel.innerHTML=state.banks.map(b=>`<option value="${esc(b.id)}">${esc(bankPathLabelV58(b))}（${b.questions.length}题）</option>`).join('')||'<option value="">暂无题库</option>';
   sel.value=old||state.activeBankId||'';
 }
-function renderBankPreview(){const qs=activeBank().questions.slice(0,300);$('#bank-preview tbody').innerHTML=qs.map((q,i)=>`<tr><td>${i+1}</td><td>${label(q.type)}</td><td>${esc(short(q.question,80))}</td><td>${esc((q.answer||q.answerKeys||[]).join(''))}</td><td>${esc(q.category||q.topic||'')}</td><td>${esc(q.score||'默认')}</td></tr>`).join('')}
+function renderBankPreview(){const qs=activeBank().questions.slice(0,300);$('#bank-preview tbody').innerHTML=qs.map((q,i)=>`<tr><td>${i+1}</td><td>${label(q.type)}</td><td>${esc(short(q.question,80))}</td><td>${esc((q.answer||q.answerKeys||[]).join(''))}</td><td>${esc(q.category||q.topic||'')}${Array.isArray(q.knowledgePoints)&&q.knowledgePoints.length?`<div class="bank-preview-concepts-v2026">${q.knowledgePoints.map(k=>`<span class="concept-chip-v2026">${esc(k)}</span>`).join('')}</div>`:''}</td><td>${esc(q.score||'默认')}</td></tr>`).join('')}
 function countTypes(qs){return qs.reduce((a,q)=>{a[q.type]=(a[q.type]||0)+1;return a},{single:0,multiple:0,multi:0,judge:0,cloze:0,blank:0,short:0})}
 function label(t){return TYPE_LABEL[t]||t||'未知'}
 /* SHIROHA_WEB_V58_9_14_MULTI_BLANK_SYNC_START */
@@ -8589,7 +8589,65 @@ async function fetchBuiltInDataV252(item){
 function builtInBankFromDataV252(item,data,prev){
   const questions=(data.questions||[]).map((q,i)=>normalizeQuestion(q,i)).filter(q=>q.question);
   if(!questions.length)return null;
-  return {...(prev||{}),id:builtInBankIdV252(item),name:prev?.name||data.meta?.title||item.name||'默认题库',groupName:prev?.groupName||'',createdAt:prev?.createdAt||now(),updatedAt:now(),questions,builtInLazy:false,builtInRef:item.file||''};
+  return {...(prev||{}),id:builtInBankIdV252(item),name:prev?.name||data.meta?.title||item.name||'默认题库',groupName:prev?.groupName||item.group||'',createdAt:prev?.createdAt||now(),updatedAt:now(),questions,builtInLazy:false,builtInRef:item.file||'',builtInVersion:Number(item.version||0)};
+}
+/* 旧版把马原 1383 题放在单一内置题库 mzy-2023；现在拆为同一一级分组下的 4 个模块题库，
+   把旧题库的作答记录、错题、收藏、已练标记与练习范围迁到对应模块，避免进度丢失。 */
+function migrateMzySplitV2026(){
+  const oldIdx=(state.banks||[]).findIndex(b=>b.id==='mzy-2023');
+  if(oldIdx<0)return false;
+  const oldBank=state.banks[oldIdx];
+  const modules=(state.banks||[]).filter(b=>b.id!=='mzy-2023'&&String(b.id||'').startsWith('mzy-2023-'));
+  if(!modules.length)return false;
+  const map={};
+  for(const b of modules)(b.questions||[]).forEach(q=>{if(q&&q.id)map[q.id]=b.id});
+  if(!Object.keys(map).length)return false;
+  const nameOf=id=>{const b=state.banks.find(x=>x.id===id);return b?b.name:''};
+  const group=bankGroupNameV58(modules[0]);
+  (state.records||[]).forEach(r=>{
+    let touched=false;const ids=new Set();
+    (r.details||[]).forEach(d=>{
+      if((d.sourceBankId||r.bankId)==='mzy-2023'){
+        const nb=map[d.questionId];
+        if(nb){d.sourceBankId=nb;d.sourceBankName=nameOf(nb);touched=true}
+      }
+      if(d.sourceBankId)ids.add(d.sourceBankId);
+    });
+    if(r.bankId==='mzy-2023'&&touched){
+      if(ids.size===1)r.bankId=[...ids][0];
+      else{r.bankId='';r.scopeType='GROUP';if(group){r.scopeName=group;r.bankName=group}}
+    }
+  });
+  const wb=state.wrongBook=state.wrongBook||{};
+  if(Array.isArray(wb['mzy-2023'])){
+    wb['mzy-2023'].forEach(e=>{
+      const id=e&&typeof e==='object'?e.id:e;const nb=map[id];if(!nb)return;
+      const arr=Array.isArray(wb[nb])?wb[nb]:[];
+      if(!arr.some(x=>(x&&typeof x==='object'?x.id:x)===id))arr.push(e);
+      wb[nb]=arr;
+    });
+    delete wb['mzy-2023'];
+  }
+  const fav=state.favorites=state.favorites||{};
+  if(Array.isArray(fav['mzy-2023'])){
+    fav['mzy-2023'].forEach(id=>{const nb=map[id];if(!nb)return;fav[nb]=[...new Set([...(fav[nb]||[]),id])]});
+    delete fav['mzy-2023'];
+  }
+  const cf=state.crossPlatformMeta&&state.crossPlatformMeta.favoriteQuestions;
+  if(cf&&cf['mzy-2023']&&typeof cf['mzy-2023']==='object'){
+    Object.entries(cf['mzy-2023']).forEach(([id,meta])=>{const nb=map[id];if(!nb)return;cf[nb]=cf[nb]||{};if(!cf[nb][id])cf[nb][id]=meta});
+    delete cf['mzy-2023'];
+  }
+  (oldBank.practicedIds||[]).forEach(id=>{const nb=map[id];if(!nb)return;const b=state.banks.find(x=>x.id===nb);if(b)b.practicedIds=[...new Set([...(b.practicedIds||[]),id])]});
+  state.banks.splice(oldIdx,1);
+  if(state.activeBankId==='mzy-2023')state.activeBankId=(modules.find(b=>b.id==='mzy-2023-philosophy')||modules[0]).id;
+  const sc=state.settings&&state.settings.practiceScope;
+  if(sc&&sc.type==='bank'&&sc.value==='mzy-2023'){
+    state.settings.practiceScope=group?{type:'group',value:group}:{type:'multi',value:modules.map(b=>b.id).sort()};
+  }else if(sc&&sc.type==='multi'&&Array.isArray(sc.value)&&sc.value.includes('mzy-2023')){
+    state.settings.practiceScope={type:'multi',value:[...new Set([...sc.value.filter(x=>x!=='mzy-2023'),...modules.map(b=>b.id)])].sort()};
+  }
+  return true;
 }
 async function loadBuiltInBankV252(){
   try{
@@ -8607,8 +8665,11 @@ async function loadBuiltInBankV252(){
     }
     if(!loaded.length)throw new Error('未找到内置题库数据');
     state.settings={...(state.settings||{}),suppressDefaultBank:false};
-    const target=loaded.find(b=>b.id==='mzy-2023')||loaded[0];
-    setPracticeBankScopeV8916(target.id,true);saveSilent();renderAll();
+    const target=loaded.find(b=>String(b.id||'').startsWith('mzy-2023-'))||loaded[0];
+    const group=target&&bankGroupNameV58(target)!==BANK_DEFAULT_GROUP_V58?bankGroupNameV58(target):'';
+    state.activeBankId=target.id;
+    if(!(group&&setPracticeGroupScopeV8916(group)))setPracticeBankScopeV8916(target.id,true);
+    saveSilent();renderAll();
     toast(`已加载内置题库：${loaded.map(b=>b.name+'（'+b.questions.length+' 题）').join('、')}。`,'ok');
   }catch(e){warnDev('加载内置题库失败',e);toast('加载内置题库失败：'+e.message,'danger')}
 }
@@ -8618,23 +8679,29 @@ async function restoreBuiltInBanksV252(){
   builtInRestorePromiseV252=(async()=>{
     try{
       const index=await builtInIndexV252();
+      const hadMzyBefore=(state.banks||[]).some(b=>b.id==='mzy-2023'||String(b.id||'').startsWith('mzy-2023-'));
       let changed=false,activateMzy=false;
       for(const item of index){
         if(!item||!item.file)continue;
         const bankId=builtInBankIdV252(item),prev=state.banks.find(b=>b.id===bankId);
         // 已有题目且不是压缩占位的题库不覆盖，保留用户导入/编辑的题库。
-        if(prev&&!prev.builtInLazy&&(prev.questions||[]).length)continue;
+        if(prev&&!prev.builtInLazy&&(prev.questions||[]).length&&Number(prev.builtInVersion||0)===Number(item.version||0)&&(prev.builtInRef===item.file||!item.version))continue;
         const data=await fetchBuiltInDataV252(item);
         if(!data)continue;
         const bank=builtInBankFromDataV252(item,data,prev);
         if(!bank)continue;
         if(prev)state.banks[state.banks.findIndex(b=>b.id===bankId)]=bank;else state.banks.push(bank);
         changed=true;
-        if(bankId==='mzy-2023'&&!prev)activateMzy=true;
+        if(String(bankId).startsWith('mzy-2023-')&&!prev)activateMzy=true;
       }
+      if(migrateMzySplitV2026())changed=true;
       if(changed){
-        if(activateMzy){setPracticeBankScopeV8916('mzy-2023',true)}
-        else ensurePracticeScopeV8916();
+        if(!hadMzyBefore&&activateMzy){
+          const target=state.banks.find(b=>b.id==='mzy-2023-philosophy')||state.banks.find(b=>String(b.id||'').startsWith('mzy-2023-'));
+          const group=target&&bankGroupNameV58(target)!==BANK_DEFAULT_GROUP_V58?bankGroupNameV58(target):'';
+          if(target)state.activeBankId=target.id;
+          if(group)setPracticeGroupScopeV8916(group);else ensurePracticeScopeV8916();
+        }else ensurePracticeScopeV8916();
         saveSilent();renderAll();
       }
     }catch(e){warnDev('恢复内置题库失败',e)}
@@ -10724,6 +10791,7 @@ function bindStudy(){
   }
   $('#range-insights').onchange=$('#insight-mode').onchange=()=>{Object.assign(reportState,reportFilters(),{month:''});renderInsights()};
   $('#pick-scope').onclick=chooseScope;
+  if($('#practice-scope-pick-v2026'))$('#practice-scope-pick-v2026').onclick=chooseScope;
   $('#open-groups').onclick=()=>{state.banks.forEach(b=>openGroups.add(bankGroupNameV58(b)));renderBankList()};
   $('#close-groups').onclick=()=>{openGroups.clear();renderBankList()};
   $('#chapter-filter').onchange=$('#done-filter').onchange=()=>syncPracticeStartUiV58916(true);
