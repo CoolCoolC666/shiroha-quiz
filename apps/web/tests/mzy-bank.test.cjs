@@ -3,13 +3,15 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 const web=path.join(__dirname,'..');
-const KEY='shiroha_quiz_state_v28_4_c1';
+const LEGACY_KEY='shiroha_quiz_state_v28_4_c1';
+const DEVICE_ID='dtestdevice01';
+const KEY=LEGACY_KEY+'__'+DEVICE_ID+'__anonymous';
 const GROUP='马克思主义基本原理（2023版）';
 const source=fs.readFileSync(path.join(web,'app.js'),'utf8');
 const test=source
-  .replace(/\ninit\(\);\s*\n\}\)\(\);/, '\nglobalThis.api={state,normalizeQuestion,serializeState,conceptEvidenceHtmlV2026,builtInBankIdV252,restoreBuiltInBanksV252,ensureDefaultBank,upgradeState};})();')
+  .replace(/\ninit\(\);\s*\n\}\)\(\);/, '\nglobalThis.api={KEY,state,normalizeQuestion,serializeState,conceptEvidenceHtmlV2026,builtInBankIdV252,restoreBuiltInBanksV252,ensureDefaultBank,upgradeState};})();')
   .replaceAll('saveSilent();renderAll();', 'saveSilent();');
-assert.ok(test.includes('globalThis.api={state,'), 'test shim: init() export marker not found');
+assert.ok(test.includes('globalThis.api={KEY,state,'), 'test shim: init() export marker not found');
 assert.ok(!test.includes('saveSilent();renderAll();'), 'test shim: renderAll after save not neutralised');
 const index=JSON.parse(fs.readFileSync(path.join(web,'data/banks-index.json'),'utf8'));
 const files={'data/banks-index.json':fs.readFileSync(path.join(web,'data/banks-index.json'),'utf8')};
@@ -20,7 +22,7 @@ const raw=full.questions[0];
 const econFirst=JSON.parse(files['data/mzy-2023-economics.json']).questions[0].id;
 const philFirst=JSON.parse(files['data/mzy-2023-philosophy.json']).questions[0].id;
 function makeContext(initial){
-  const store={...(initial||{})};
+  const store={shiroha_device_id_v1:DEVICE_ID,...(initial||{})};
   const context={console,window:{},document:{querySelector:()=>null},performance:{now:()=>0},
     localStorage:{getItem:k=>Object.prototype.hasOwnProperty.call(store,k)?store[k]:null,setItem:(k,v)=>{store[k]=String(v)},removeItem:k=>{delete store[k]}},
     sessionStorage:{getItem:()=>null,setItem:()=>{},removeItem:()=>{}},
@@ -46,6 +48,20 @@ async function main(){
   assert.ok(html.includes('concept-evidence-row-v2026'), 'concept evidence rendered');
   assert.ok(html.includes(raw.source), 'source rendered');
   assert.ok(html.includes('<details'), 'textbook quote collapsible rendered');
+  assert.ok(raw.optionAnalysis&&Object.keys(raw.optionAnalysis).length,'raw has optionAnalysis');
+  assert.equal(JSON.stringify(n.optionAnalysis),JSON.stringify(raw.optionAnalysis),'optionAnalysis survives normalize');
+  assert.ok(html.includes('option-analysis-v379'),'option analysis rendered');
+  assert.ok(html.includes('<strong>'),'option analysis bold rendered');
+  const noOa=full.questions.find(q=>!q.optionAnalysis);
+  const nNo=api.normalizeQuestion(noOa,0);
+  assert.ok(nNo.knowledgePoints.length,'missing-OA question keeps concepts');
+  assert.ok(!api.conceptEvidenceHtmlV2026(nNo).includes('option-analysis-v379'),'missing optionAnalysis falls back to concept block only');
+  const oKeys=n.options.map(o=>o.key);
+  const order=[oKeys[3],oKeys[0],oKeys[1],oKeys[2]];
+  const htmlSh=api.conceptEvidenceHtmlV2026(n,order);
+  const firstTxt=String(n.optionAnalysis[order[0]]).replace(/^\s*[✔✓]\s*正确项\s*[：:]\s*/,'').slice(0,8);
+  const firstLi=htmlSh.slice(htmlSh.indexOf('option-analysis-item-v379'),htmlSh.indexOf('</li>'));
+  assert.ok(firstLi.includes(firstTxt),'shuffled option analysis maps display letter to reordered original option');
   const plain=api.normalizeQuestion({id:'x',type:'single',question:'T',options:[{key:'A',text:'a'},{key:'B',text:'b'}],answerKeys:['A'],analysis:'a'},0);
   assert.equal(api.conceptEvidenceHtmlV2026(plain),'');
   const pathOnly=api.normalizeQuestion({id:'y',type:'single',question:'T',options:[{key:'A',text:'a'},{key:'B',text:'b'}],answerKeys:['A'],analysis:'a',knowledgePath:'第一章'},0);
@@ -88,6 +104,7 @@ async function main(){
   const saved=JSON.parse(persisted);
   assert.equal(saved.banks.find(b=>b.id==='mzy-2023-philosophy').questionCount,753);
   assert.equal(JSON.stringify(saved.settings.practiceScope),JSON.stringify({type:'group',value:GROUP}));
+  assert.equal(ctx.api.KEY,KEY,'scoped storage key');
   const ctx2=makeContext({[KEY]:persisted});
   const lazy=ctx2.api.state.banks.find(b=>b.id==='mzy-2023-philosophy');
   assert.equal(lazy.questions.length,0,'before restore module bank is lazy');
@@ -112,7 +129,7 @@ async function main(){
         {questionId:philFirst,sourceBankId:'mzy-2023',sourceBankName:'旧',chosen:['A'],correct:true}]}
     ],
     settings:{practiceScope:{type:'bank',value:'mzy-2023'}}};
-  const mc=makeContext({[KEY]:JSON.stringify(oldState)});
+  const mc=makeContext({[LEGACY_KEY]:JSON.stringify(oldState)});
   await mc.api.restoreBuiltInBanksV252();
   const st=mc.api.state;
   assert.equal(st.banks.some(b=>b.id==='mzy-2023'),false,'old combined bank removed');

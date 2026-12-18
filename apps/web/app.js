@@ -3,14 +3,58 @@ const APP_VERSION='V41：学习复盘与导入修复版';
 const RICH_CONTENT_VERSION_V57='shiroha-web-rich-v1';
 const BANK_DEFAULT_GROUP_V58='未分组';
 const CURRENT_SCHEMA_VERSION=1;
-const KEY='shiroha_quiz_state_v28_4_c1';
+const DEVICE_ID_STORAGE_KEY_V1='shiroha_device_id_v1';
+function getOrCreateDeviceIdV1(){
+  try{
+    const existing=String(localStorage.getItem(DEVICE_ID_STORAGE_KEY_V1)||'').trim();
+    if(/^[a-z0-9]{8,24}$/.test(existing))return existing;
+    const raw=(globalThis.crypto&&globalThis.crypto.randomUUID)?globalThis.crypto.randomUUID():Date.now().toString(36)+Math.random().toString(36).slice(2,12);
+    const id=('d'+raw.replace(/[^a-z0-9]/gi,'').toLowerCase()).slice(0,12);
+    localStorage.setItem(DEVICE_ID_STORAGE_KEY_V1,id);
+    return id;
+  }catch(_){return 'dlocal00'}
+}
+function readUserScopeV1(){
+  try{
+    let raw=String(window.__SHIROHA_UID__||'')||new URLSearchParams(location.search).get('uid')||'';
+    if(!raw){
+      try{
+        const sources=[window.parent&&window.parent!==window?window.parent:null,window];
+        for(const src of sources){
+          const info=src&&src._userInfo;
+          const platformInfo=src&&src.__platform__;
+          const uid=(info&&(info.user_id??info.userId))||(platformInfo&&platformInfo.userId);
+          if(uid!=null&&String(uid).trim()){raw=String(uid);break}
+        }
+      }catch(_){}
+    }
+    const clean=String(raw||'').replace(/[^A-Za-z0-9_-]/g,'').slice(0,64);
+    return clean||'anonymous';
+  }catch(_){return 'anonymous'}
+}
+function detectDeviceLabelV1(){
+  try{
+    const ua=navigator.userAgent||'';
+    const os=/Windows/.test(ua)?'Windows':/Mac OS X|Macintosh/.test(ua)?'macOS':/Android/.test(ua)?'Android':/iPhone|iPad|iPod/.test(ua)?'iOS':/Linux/.test(ua)?'Linux':'未知系统';
+    const browser=/Edg\//.test(ua)?'Edge':/Chrome\//.test(ua)?'Chrome':/Firefox\//.test(ua)?'Firefox':/Safari\//.test(ua)?'Safari':'浏览器';
+    return browser+' / '+os;
+  }catch(_){return '未知设备'}
+}
+const DEVICE_ID_V1=getOrCreateDeviceIdV1();
+const DEVICE_LABEL_V1=detectDeviceLabelV1();
+const USER_SCOPE_V1=readUserScopeV1();
+function scopeStorageKeyV1(base){return base+'__'+DEVICE_ID_V1+'__'+USER_SCOPE_V1}
+function pageOriginV1(){try{return String(window.origin||'')==='null'?'':String(window.origin||'')}catch(_){return''}}
+function reloadAppV1(){try{if(window.parent&&window.parent!==window){window.parent.location.reload();return}}catch(_){}location.reload()}
+const LEGACY_UNSCOPED_STATE_KEYS_V1=['shiroha_quiz_state_v28_4_c1','shiroha_quiz_state','uquiz_state_v8_c1'];
+const KEY=scopeStorageKeyV1('shiroha_quiz_state_v28_4_c1');
 const LEGACY_KEYS=[];
 const CLEAR_STORAGE_KEYS=['shiroha_quiz_state','uquiz_state_v8_c1'];
-const AI_KEY_SESSION_V99='shiroha_ai_key_session_v99';
-const AI_KEY_LOCAL_V99='shiroha_ai_key_local_v99';
-const WEBDAV_CONFIG_LOCAL_V378='shiroha_webdav_config_local_v378';
-const WEBDAV_PASSWORD_SESSION_V378='shiroha_webdav_password_session_v378';
-const WEBDAV_PASSWORD_LOCAL_V378='shiroha_webdav_password_local_v378';
+const AI_KEY_SESSION_V99=scopeStorageKeyV1('shiroha_ai_key_session_v99');
+const AI_KEY_LOCAL_V99=scopeStorageKeyV1('shiroha_ai_key_local_v99');
+const WEBDAV_CONFIG_LOCAL_V378=scopeStorageKeyV1('shiroha_webdav_config_local_v378');
+const WEBDAV_PASSWORD_SESSION_V378=scopeStorageKeyV1('shiroha_webdav_password_session_v378');
+const WEBDAV_PASSWORD_LOCAL_V378=scopeStorageKeyV1('shiroha_webdav_password_local_v378');
 const WEBDAV_BACKUP_FILE_RE_V378=/^shiroha-web-backup-(\d{8})-(\d{6})-([a-f0-9]{8})\.json$/i;
 const AI_IMPORT_MAX_CHARS_V99=50000;
 const AI_PREVIEW_MAX_ITEMS_V991=200;
@@ -20,17 +64,28 @@ const AI_PROVIDER_PRESETS_V99={ollama:{label:'Ollama',endpoint:'http://127.0.0.1
 const TYPE_LABEL={single:'单选题',multiple:'多选题',multi:'多选题',judge:'判断题',cloze:'完形填空',blank:'填空题',short:'简答题',short_answer:'简答题'};
 const state=loadState();
 let importCache=[];let tableImportResultV49=null;let importWarnings=[];let importReport='';let importDiagnostics=null;let importPreviewFilter='priority';let importSelected=new Set();let importSourceMetaV376={name:'',size:0,type:''};let bankEditSessionV45=null;let practiceEditSessionV120=null;let exportBankSelectedV23=new Set();let backupImportModeV23='merge';let ocrImportState={file:null,text:'',pages:[],running:false};let practice={items:[],idx:0,answered:0,correct:0,wrong:0,start:0};let exam={items:[],answers:{},start:0,timer:null,deadline:0,submitted:false};let editBlankGroupsV58914=[];let editMultiBlankEnabledV58914=false;let editClozeItemsV391=[];let editQuestionImagesV391=[];let editImageSourceImagesV391=[];let editImagesChangedV391=false;let editImageSessionTokenV391=0;let importCommitBusyV5911=false;let aiImportRequestV99={running:false,controller:null};let aiImportSilentCancelV99=false;let aiConnectionStateV99='idle';let aiDiagnosticsVisibleV375=false;let aiLastDiagnosticV375=null;let aiPreviewRequestV991={running:false,mode:'',cancelled:false,controller:null};let aiPreviewPanelModeV991='review';let aiReviewSuggestionsV991=new Map();let aiAnalysisSuggestionsV991=new Map();let aiImportTextSelectionV992={start:0,end:0,text:''};let webdavRuntimeV378={busy:false,action:'',backups:[],latestFile:'',status:'',statusKind:'',diagnostic:null,pendingRestore:null,formLoaded:false};
+let accountCloudRuntimeV379={busy:false,action:'',summary:null,loginUrl:'',status:'',statusKind:'',loaded:false,authenticated:null,pendingRestore:null};
 const $=s=>document.querySelector(s);const $$=s=>[...document.querySelectorAll(s)];
 function ensureDefaultBank(){if(!state.banks.length&&!state.settings?.suppressDefaultBank) state.banks.push(defaultBank()); if(!state.activeBankId) state.activeBankId=state.banks[0]?.id||'';}
 function blankState(){return {schemaVersion:CURRENT_SCHEMA_VERSION,banks:[],activeBankId:'',wrongBook:{},favorites:{},records:[],settings:{},crossPlatformMeta:{favoriteQuestions:{}}}}
 function warnDev(message,error){try{console.warn('[Shiroha Quiz]',message,error||'')}catch(_){}}
 function loadState(){
-  const keys=[KEY,...LEGACY_KEYS];
-  for(const key of keys){
-    const raw=localStorage.getItem(key);
+  const scopedRaw=localStorage.getItem(KEY);
+  if(scopedRaw){
+    try{return migrateState(JSON.parse(scopedRaw),KEY)}
+    catch(e){warnDev('读取本地数据失败：'+KEY,e)}
+  }
+  for(const legacyKey of LEGACY_UNSCOPED_STATE_KEYS_V1){
+    const raw=localStorage.getItem(legacyKey);
     if(!raw)continue;
-    try{return migrateState(JSON.parse(raw),key)}
-    catch(e){warnDev('读取本地数据失败，已尝试下一个存储键：'+key,e)}
+    try{
+      const migrated=migrateState(JSON.parse(raw),legacyKey);
+      try{
+        localStorage.setItem(KEY,JSON.stringify(migrated));
+        if(USER_SCOPE_V1!=='anonymous')localStorage.removeItem(legacyKey);
+      }catch(_){}
+      return migrated;
+    }catch(e){warnDev('读取本地数据失败，已尝试下一个存储键：'+legacyKey,e)}
   }
   return blankState();
 }
@@ -46,7 +101,7 @@ function migrateState(raw,sourceKey){
   if(sourceKey&&sourceKey!==KEY)migrated.settings={...(migrated.settings||{}),migratedFromStorageKey:sourceKey};
   return migrated;
 }
-function clearStoredState(){[KEY,...LEGACY_KEYS,...CLEAR_STORAGE_KEYS,AI_KEY_LOCAL_V99,WEBDAV_CONFIG_LOCAL_V378,WEBDAV_PASSWORD_LOCAL_V378].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});[AI_KEY_SESSION_V99,WEBDAV_PASSWORD_SESSION_V378].forEach(k=>{try{sessionStorage.removeItem(k)}catch(_){}})}
+function clearStoredState(){[KEY,...LEGACY_KEYS,...LEGACY_UNSCOPED_STATE_KEYS_V1,...CLEAR_STORAGE_KEYS,AI_KEY_LOCAL_V99,WEBDAV_CONFIG_LOCAL_V378,WEBDAV_PASSWORD_LOCAL_V378].forEach(k=>{try{localStorage.removeItem(k)}catch(_){}});[AI_KEY_SESSION_V99,WEBDAV_PASSWORD_SESSION_V378].forEach(k=>{try{sessionStorage.removeItem(k)}catch(_){}})}
 function saveState(){localStorage.setItem(KEY,serializeState());toast('已保存到浏览器本地。','ok')}
 function now(){return new Date().toISOString()}
 function makeId(prefix='id',...parts){
@@ -499,7 +554,7 @@ function setAiSettingsStatusV99(message,type=''){
   const el=$('#ai-settings-status-v99');if(!el)return;
   el.textContent=message;el.className='notice'+(type?' '+type:'');
 }
-function aiCurrentOriginV375(){try{return location.origin&&location.origin!=='null'?location.origin:location.href.split('#')[0]}catch(_){return'当前页面'}}
+function aiCurrentOriginV375(){try{return pageOriginV1()||location.href.split('#')[0]}catch(_){return'当前页面'}}
 function aiEndpointHostV375(endpoint){try{return new URL(endpoint).host}catch(_){return''}}
 function sanitizeAiDiagnosticDetailV375(text,config){
   let detail=String(text||'').replace(/\s+/g,' ').trim();
@@ -1489,7 +1544,7 @@ function normalizeQuestion(q,i=0){
       analysisText='答案：'+ansLabel+'。'+analysisText.replace(/^[。．.、，,：:；;\s]+/,'');
     }
   }
-  const normalizedQuestion={id:q.id||makeId('q',i),type,number:q.number||i+1,volume:q.volume||'',group:q.group||'',question:questionText,options,answer,analysis:analysisText,category:q.category||q.topic||q.group||'',images:structuredImages,score:Number(q.score||0)||undefined,subject:q.subject||'',grade:q.grade||'',difficulty:q.difficulty||'',knowledgePoints:Array.isArray(q.knowledgePoints)?q.knowledgePoints:[],tags:Array.isArray(q.tags)?q.tags:[],source:q.source||'',conceptEvidence:Array.isArray(q.conceptEvidence)?q.conceptEvidence.map(e=>({name:String(e&&e.name||''),basis:String(e&&e.basis||'')})).filter(e=>e.name):[],textbookQuote:typeof q.textbookQuote==='string'?q.textbookQuote:'',knowledgeKey:typeof q.knowledgeKey==='string'?q.knowledgeKey:'',knowledgePath:typeof q.knowledgePath==='string'?q.knowledgePath:'',volumeTitle:typeof q.volumeTitle==='string'?q.volumeTitle:(typeof q.topic==='string'?q.topic:''),sourceFileId:q.sourceFileId||'',version:Number(q.version||1)||1,reviewStatus:q.reviewStatus||'approved',aiConfidence:q.aiConfidence==null?null:Number(q.aiConfidence),warnings:Array.isArray(q.warnings)?q.warnings:[],normalized:normalizeText(questionText)};
+  const normalizedQuestion={id:q.id||makeId('q',i),type,number:q.number||i+1,volume:q.volume||'',group:q.group||'',question:questionText,options,answer,analysis:analysisText,category:q.category||q.topic||q.group||'',images:structuredImages,score:Number(q.score||0)||undefined,subject:q.subject||'',grade:q.grade||'',difficulty:q.difficulty||'',knowledgePoints:Array.isArray(q.knowledgePoints)?q.knowledgePoints:[],tags:Array.isArray(q.tags)?q.tags:[],source:q.source||'',conceptEvidence:Array.isArray(q.conceptEvidence)?q.conceptEvidence.map(e=>({name:String(e&&e.name||''),basis:String(e&&e.basis||'')})).filter(e=>e.name):[],optionAnalysis:q.optionAnalysis&&typeof q.optionAnalysis==='object'&&!Array.isArray(q.optionAnalysis)?q.optionAnalysis:{},textbookQuote:typeof q.textbookQuote==='string'?q.textbookQuote:'',knowledgeKey:typeof q.knowledgeKey==='string'?q.knowledgeKey:'',knowledgePath:typeof q.knowledgePath==='string'?q.knowledgePath:'',volumeTitle:typeof q.volumeTitle==='string'?q.volumeTitle:(typeof q.topic==='string'?q.topic:''),sourceFileId:q.sourceFileId||'',version:Number(q.version||1)||1,reviewStatus:q.reviewStatus||'approved',aiConfidence:q.aiConfidence==null?null:Number(q.aiConfidence),warnings:Array.isArray(q.warnings)?q.warnings:[],normalized:normalizeText(questionText)};
   if(Array.isArray(q.blankAnswers))normalizedQuestion.blankAnswers=cloneBlankAnswersV58914(blankAnswersV58914);
   if(typeof q.chapterId==='string'&&q.chapterId.trim())normalizedQuestion.chapterId=q.chapterId.trim();
   // 保留原生批注的区域锚点和笔迹，供只读预览与跨端导出。
@@ -8320,7 +8375,7 @@ function ensureSettingsBackupPanelV23(){
   if(!backupMount||!cloudMount)return;
   backupMount.insertAdjacentHTML('afterbegin',`<div id="settings-backup-panel-v23" class="data-tools-v23">
     <h2>备份与恢复</h2>
-    <p class="settings-backup-tip-v39">数据保存在当前浏览器。换浏览器或清缓存前，请先备份。</p>
+    <p class="settings-backup-tip-v39">数据按当前设备与登录账号保存在本浏览器，不同设备/账号互不共用。换设备或清缓存前，请先备份。</p>
     <div class="settings-backup-types-v39"><div><b>Web 完整备份（JSON）</b><p>用于在 Web 端恢复题库、学习数据和设置。</p></div><div><b>Android 原生备份（ZIP）</b><p>用于把兼容数据导入 Android 原生版。</p></div></div>
     <div class="form-grid">
       <label>恢复方式<select id="settings-backup-mode-v23"><option value="merge">合并导入：保留当前数据，新增备份中的题库</option><option value="overwrite" selected>覆盖恢复：用备份替换当前本地数据</option></select></label>
@@ -8334,8 +8389,30 @@ function ensureSettingsBackupPanelV23(){
     <p class="settings-backup-tip-v39">覆盖恢复会替换本地数据；合并导入遇到同名题库会追加「_导入」。单个题库请到「题库管理」导出。</p>
     <details class="asset-reference-details"><summary>角色基准素材预览</summary><img src="./media/mascot_character_sheet.webp" alt="角色基准素材" /></details>
   </div>`);
+  cloudMount.insertAdjacentHTML('afterbegin',`<div id="account-cloud-panel-v379" class="data-tools-v23 webdav-card-v378">
+    <div class="webdav-head-v378"><div><h2>账号云备份</h2><p class="muted">把当前题库、错题本、收藏夹和学习记录保存到当前登录账号。换设备后登录同一账号即可恢复，不同账号之间互不可见。</p></div><span id="account-cloud-chip-v379" class="webdav-chip-v378">检查中</span></div>
+    <p class="muted" id="account-cloud-device-v379"></p>
+    <div class="actions wrap-v23 webdav-actions-v378">
+      <button class="primary" id="account-cloud-upload-v379" type="button">保存到我的账号</button>
+      <button class="ghost" id="account-cloud-refresh-v379" type="button">刷新云端备份</button>
+      <button class="ghost" id="account-cloud-restore-v379" type="button">从账号恢复</button>
+      <button class="ghost" id="account-cloud-login-v379" type="button" style="display:none">去登录</button>
+    </div>
+    <div id="account-cloud-status-v379" class="notice">正在确认登录状态和云端备份…</div>
+    <div id="account-cloud-summary-v379" class="webdav-summary-v378 muted"></div>
+    <p class="muted webdav-security-v378">云端只保存当前账号的最新一份快照；再次保存会更新它。恢复时会覆盖本浏览器当前账号与设备的本地数据。</p>
+  </div>
+  <div id="account-cloud-restore-modal-v379" class="webdav-modal-v378" hidden>
+    <div class="webdav-modal-card-v378" role="dialog" aria-modal="true" aria-labelledby="account-cloud-restore-title-v379">
+      <h2 id="account-cloud-restore-title-v379">确认从账号恢复</h2>
+      <div id="account-cloud-restore-meta-v379" class="notice"></div>
+      <p class="muted">恢复会覆盖当前浏览器里的题库、错题本、收藏夹、学习记录和设置；恢复后内置题库题目会自动重新加载。</p>
+      <div class="actions wrap-v23"><button class="ghost" id="account-cloud-restore-cancel-v379" type="button">取消</button><button class="primary" id="account-cloud-restore-confirm-v379" type="button">确认覆盖恢复</button></div>
+    </div>
+  </div>`);
   cloudMount.insertAdjacentHTML('beforeend',`<div id="webdav-panel-v378" class="data-tools-v23 webdav-card-v378">
-    <div class="webdav-head-v378"><div><h2>WebDAV 云备份</h2><p class="muted">手动上传和恢复 Web 完整备份。不会自动同步，也不会自动删除远端文件。</p></div><span id="webdav-status-chip-v378" class="webdav-chip-v378">未配置</span></div>
+    <div class="webdav-head-v378"><div><h2>WebDAV 云备份</h2><p class="muted">手动上传和恢复本设备的 Web 完整备份。云端按设备与账号分目录存放，不会自动同步，也不会自动删除远端文件。</p></div><span id="webdav-status-chip-v378" class="webdav-chip-v378">未配置</span></div>
+    <p class="muted webdav-device-v378" id="webdav-device-info-v378"></p>
     <div class="form-grid webdav-form-v378">
       <label>WebDAV 地址<input id="webdav-endpoint-v378" type="url" inputmode="url" autocomplete="url" placeholder="https://dav.example.com/remote.php/dav/files/用户名" /></label>
       <label>远端目录<input id="webdav-remote-dir-v378" autocomplete="off" placeholder="ShirohaQuiz/Web" /></label>
@@ -8370,8 +8447,11 @@ function ensureSettingsBackupPanelV23(){
   $('#settings-copy-all-backup-v23').onclick=copyAllBackupJsonV23;
   $('#settings-import-backup-v23').onclick=()=>{backupImportModeV23=$('#settings-backup-mode-v23')?.value||'overwrite';$('#backup-json-file-v23').click()};
   const oldAll=$('#export-all-btn');if(oldAll){$('.settings-backup-actions-v39').prepend(oldAll);oldAll.onclick=exportAllBackupV23;}
-  bindWebdavPanelV378();
-  renderWebdavPanelV378(true);
+  const legacyWebdavPanelV378=$('#webdav-panel-v378');if(legacyWebdavPanelV378)legacyWebdavPanelV378.remove();
+  const legacyWebdavModalV378=$('#webdav-restore-modal-v378');if(legacyWebdavModalV378)legacyWebdavModalV378.remove();
+  bindAccountCloudPanelV379();
+  renderAccountCloudPanelV379();
+  void loadAccountCloudSummaryV379({silent:true});
 }
 function injectDataToolsStyleV23(){
   if($('#data-tools-style-v23'))return;
@@ -8934,12 +9014,30 @@ function lockPracticeInputs(){
     if(option)option.style.cursor='default';
   });
 }
-function conceptEvidenceHtmlV2026(q){
+function optionAnalysisHtmlV379(q,order){
+  const map=q&&q.optionAnalysis&&typeof q.optionAnalysis==='object'&&!Array.isArray(q.optionAnalysis)?q.optionAnalysis:null;
+  if(!map)return '';
+  const opts=(q.options||[]).map(o=>String(o&&o.key||'')).filter(Boolean);
+  const ord=Array.isArray(order)&&order.length===opts.length?order:null;
+  const ans=new Set((q.answer||[]).map(String));
+  const rows=[];
+  opts.forEach((showKey,i)=>{
+    const srcKey=ord?ord[i]:showKey;
+    const raw=String(map[srcKey]||'').trim();if(!raw)return;
+    const right=ans.has(srcKey);
+    const body=esc(raw.replace(/^\s*[✔✓]\s*正确项\s*[：:]\s*/,'')).replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>');
+    rows.push('<li class="option-analysis-item-v379 '+(right?'right':'wrong')+'"><span class="option-analysis-key-v379">'+esc(showKey)+'.</span><span class="option-analysis-mark-v379">'+(right?'✔':'✘')+'</span><span class="option-analysis-text-v379">'+body+'</span></li>');
+  });
+  if(!rows.length)return '';
+  return '<div class="option-analysis-v379"><div class="option-analysis-head-v379">逐项解析</div><ul class="option-analysis-list-v379">'+rows.join('')+'</ul></div>';
+}
+function conceptEvidenceHtmlV2026(q,order){
   if(!q)return '';
   const kps=Array.isArray(q.knowledgePoints)?q.knowledgePoints.filter(Boolean):[];
   const ev=Array.isArray(q.conceptEvidence)?q.conceptEvidence:[];
-  if(!kps.length&&!ev.length&&!q.textbookQuote&&!q.knowledgePath)return '';
-  let html='<div class="concept-box-v2026">';
+  const optHtml=optionAnalysisHtmlV379(q,order);
+  if(!kps.length&&!ev.length&&!q.textbookQuote&&!q.knowledgePath&&!optHtml)return '';
+  let html=optHtml+'<div class="concept-box-v2026">';
   if(kps.length)html+='<div class="concept-tags-v2026"><span class="concept-label-v2026">知识点</span>'+kps.map(k=>`<span class="concept-chip-v2026">${esc(k)}</span>`).join('')+'</div>';
   else if(q.knowledgePath)html+='<div class="concept-tags-v2026"><span class="concept-label-v2026">知识点</span><span class="concept-chip-v2026">本节未标注概念标签</span></div>';
   if(q.knowledgePath)html+=`<div class="concept-path-v2026">${esc(q.knowledgePath)}</div>`;
@@ -8952,7 +9050,7 @@ function showAnsweredStateV26(q,st){
   focusStudy(null,null);
   const order=sessionOptionOrder(practice,currentPracticeItemV8916());
   markOptions('#practice-card',q,st.chosen||[]);
-  $('#p-feedback').innerHTML=`<div class="feedback ${st.revealed?'warn':st.correct?'ok':'bad'}"><b>${st.revealed?'已显示参考答案':st.correct?'✓ 回答正确':'✕ 这题要再看一遍'}</b>${isMultiBlankQuestionV58914(q)?renderMultiBlankComparisonV58914(q.blankAnswers,st.chosen||[],true):'｜'+feedbackAnswerHtmlV58914(q,st.chosen||[],order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}${conceptEvidenceHtmlV2026(q)}</div>`;
+  $('#p-feedback').innerHTML=`<div class="feedback ${st.revealed?'warn':st.correct?'ok':'bad'}"><b>${st.revealed?'已显示参考答案':st.correct?'✓ 回答正确':'✕ 这题要再看一遍'}</b>${isMultiBlankQuestionV58914(q)?renderMultiBlankComparisonV58914(q.blankAnswers,st.chosen||[],true):'｜'+feedbackAnswerHtmlV58914(q,st.chosen||[],order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}${conceptEvidenceHtmlV2026(q,order)}</div>`;
   const sub=$('#p-submit'),rev=$('#p-reveal');if(sub)sub.disabled=true;if(rev)rev.disabled=true;renderPracticeAiPanelV613();
 }
 function showSubjectiveFeedback(item,chosen,reveal){lockPracticeInputs();focusStudy(null,null);const q=practiceQuestionV8916(item),key=practiceItemKeyV8916(item),user=chosen.join('；')||'未填写';setPracticeAnswerStateV26(key,{chosen,revealed:!!reveal});$('#p-feedback').innerHTML=`<div class="feedback warn"><b>你的作答：</b><div class="q-multiline-text">${renderQuestionContent(user)}</div><b>参考答案：</b><div class="q-multiline-text">${renderQuestionContent(q.answer.join('；')||'未提供')}</div>${q.analysis?'<b>解析：</b><div class="q-multiline-text">'+renderQuestionContent(q.analysis)+'</div>':''}<div class="actions"><button class="primary" id="p-self-right">判为正确</button><button class="danger" id="p-self-wrong">判为错误</button></div></div>`;$('#p-submit').disabled=true;$('#p-reveal').disabled=true;$('#p-self-right').onclick=()=>{recordPracticeAnswer(item,chosen,true);$('#p-self-right').disabled=true;$('#p-self-wrong').disabled=true;saveSilent();renderStats();renderPracticeQuestion()};$('#p-self-wrong').onclick=()=>{recordPracticeAnswer(item,chosen,false);$('#p-self-right').disabled=true;$('#p-self-wrong').disabled=true;saveSilent();renderStats();renderPracticeQuestion()};renderPracticeAiPanelV613()}
@@ -9595,6 +9693,229 @@ function importBackupJsonFileV23(e){
   })();
 }
 
+/* SHIROHA_WEB_V37_9_ACCOUNT_CLOUD_BACKUP_START
+   v37.9: 使用应用 PostgreSQL 按登录账号保存/恢复 Web 数据快照。
+*/
+const ACCOUNT_CLOUD_MAX_BYTES_V379=20*1024*1024;
+const ACCOUNT_CLOUD_KIND_V379='shiroha_quiz_account_backup';
+function accountCloudApiUrlV379(path=''){
+  const base=String(window.__SHIROHA_API_BASE__||'/').replace(/\/+$/,'')+'/';
+  return base+'api/quiz-backup'+(path?'/'+String(path).replace(/^\/+/,''):'');
+}
+function readAccountCloudCsrfV379(){
+  try{
+    let token=String(window.__SHIROHA_CSRF_TOKEN__||'');
+    if(!token){
+      try{const parentToken=window.parent&&window.parent!==window?window.parent.csrfToken:'';if(parentToken)token=String(parentToken)}catch(_){}
+    }
+    if(!token){const match=document.cookie.match(/(?:^|;\s*)suda-csrf-token=([^;]+)/i);if(match)token=decodeURIComponent(match[1]);}
+    return token;
+  }catch(_){return ''}
+}
+function accountCloudErrorMessageV379(payload,status){
+  const message=payload&&payload.error&&payload.error.message;
+  if(typeof message==='string'&&message.trim())return message.trim();
+  if(status===401)return '请先登录后再使用账号云备份。';
+  if(status===413)return '备份内容超过服务器大小限制。';
+  if(status===404)return '当前账号还没有云端备份。';
+  return status?`账号云备份请求失败（HTTP ${status}）。`:'账号云备份请求失败。';
+}
+async function accountCloudRequestV379(path='',options={}){
+  const controller=new AbortController();
+  const timeoutMs=Number(options.timeoutMs||30000);
+  const timer=setTimeout(()=>controller.abort(),timeoutMs);
+  const headers={Accept:'application/json',...(options.headers||{})};
+  const csrf=readAccountCloudCsrfV379();if(csrf)headers['X-Suda-Csrf-Token']=csrf;
+  const url=accountCloudApiUrlV379(path);
+  let response;
+  try{
+    response=await fetch(url,{method:options.method||'GET',headers,body:options.body,credentials:'same-origin',cache:'no-store',signal:controller.signal});
+  }catch(error){
+    if(error&&error.name==='AbortError')throw new Error('请求超时，请稍后重试。');
+    throw new Error('无法连接账号云备份服务，请检查网络后重试。');
+  }finally{clearTimeout(timer)}
+  let payload=null;
+  try{payload=await response.json()}catch(_){}
+  if(!response.ok){
+    const error=new Error(accountCloudErrorMessageV379(payload,response.status));
+    error.status=response.status;
+    error.loginUrl=response.headers.get('x-login-url')||'';
+    throw error;
+  }
+  return payload;
+}
+function buildAccountCloudBackupV379(){
+  const compactState=JSON.parse(serializeState());
+  return JSON.stringify({
+    app:'Shiroha Quiz',
+    kind:ACCOUNT_CLOUD_KIND_V379,
+    version:1,
+    appVersion:APP_VERSION,
+    exportedAt:now(),
+    deviceId:DEVICE_ID_V1,
+    deviceLabel:DEVICE_LABEL_V1,
+    state:compactState,
+  });
+}
+function accountCloudSummaryTextV379(summary){
+  if(!summary)return '';
+  const parts=[];
+  if(summary.updatedAt)parts.push('上次保存：'+fmt(summary.updatedAt));
+  if(summary.deviceLabel)parts.push('设备：'+summary.deviceLabel);
+  parts.push(`${Number(summary.bankCount||0)} 个题库`);
+  parts.push(`${Number(summary.questionCount||0)} 道题`);
+  parts.push(`${Number(summary.recordCount||0)} 条记录`);
+  return parts.join('｜');
+}
+function renderAccountCloudPanelV379(){
+  const panel=$('#account-cloud-panel-v379');if(!panel)return;
+  const runtime=accountCloudRuntimeV379;
+  const chip=$('#account-cloud-chip-v379');
+  if(chip){
+    chip.textContent=runtime.busy?runtime.action+'中':(runtime.authenticated===false?'未登录':(runtime.summary?'已有备份':'已登录'));
+    chip.className='webdav-chip-v378 '+(runtime.statusKind||(runtime.authenticated===false?'warn':(runtime.summary?'ok':'')));
+  }
+  const device=$('#account-cloud-device-v379');
+  if(device){device.textContent=`当前设备：${DEVICE_LABEL_V1}（${DEVICE_ID_V1}）｜账号：${runtime.authenticated===false?'未登录':(runtime.authenticated?'当前登录账号':'正在确认')}`;}
+  const status=$('#account-cloud-status-v379');
+  if(status){status.textContent=runtime.status||(runtime.authenticated===false?'登录后可使用账号云备份。':'正在确认登录状态和云端备份…');status.className='notice '+(runtime.statusKind||'');}
+  const summaryEl=$('#account-cloud-summary-v379');
+  if(summaryEl){summaryEl.textContent=runtime.summary?accountCloudSummaryTextV379(runtime.summary):(runtime.loaded&&runtime.authenticated!==false?'当前账号还没有云端备份。':'');}
+  const upload=$('#account-cloud-upload-v379');if(upload)upload.disabled=runtime.busy||runtime.authenticated!==true;
+  const refresh=$('#account-cloud-refresh-v379');if(refresh)refresh.disabled=runtime.busy;
+  const restore=$('#account-cloud-restore-v379');if(restore)restore.disabled=runtime.busy||!runtime.summary;
+  const login=$('#account-cloud-login-v379');
+  if(login){login.style.display=(runtime.authenticated===false&&runtime.loginUrl)?'':'none';login.disabled=runtime.busy;}
+  const confirm=$('#account-cloud-restore-confirm-v379');if(confirm)confirm.disabled=runtime.busy;
+}
+function setAccountCloudStatusV379(message,kind=''){accountCloudRuntimeV379.status=message;accountCloudRuntimeV379.statusKind=kind;renderAccountCloudPanelV379()}
+function setAccountCloudBusyV379(action=''){accountCloudRuntimeV379.busy=!!action;accountCloudRuntimeV379.action=action;renderAccountCloudPanelV379()}
+function handleAccountCloudErrorV379(error,{silent=false}={}){
+  const status=Number(error&&error.status||0);
+  if(status===401){
+    accountCloudRuntimeV379.authenticated=false;
+    accountCloudRuntimeV379.summary=null;
+    accountCloudRuntimeV379.loaded=true;
+    accountCloudRuntimeV379.loginUrl=String(error.loginUrl||accountCloudRuntimeV379.loginUrl||'');
+    accountCloudRuntimeV379.status='当前未登录，请先登录后使用账号云备份。';
+    accountCloudRuntimeV379.statusKind='warn';
+  }else{
+    accountCloudRuntimeV379.status=error&&error.message?error.message:'账号云备份操作失败。';
+    accountCloudRuntimeV379.statusKind='danger';
+  }
+  if(!silent)toast(accountCloudRuntimeV379.status,'danger');
+}
+async function loadAccountCloudSummaryV379(options={}){
+  try{
+    const result=await accountCloudRequestV379('');
+    accountCloudRuntimeV379.authenticated=true;
+    accountCloudRuntimeV379.loginUrl='';
+    accountCloudRuntimeV379.summary=result&&result.backup?result.backup:null;
+    accountCloudRuntimeV379.loaded=true;
+    accountCloudRuntimeV379.status=accountCloudRuntimeV379.summary?'已读取当前账号的云端备份。':'当前账号还没有云端备份，可以先点击“保存到我的账号”。';
+    accountCloudRuntimeV379.statusKind=accountCloudRuntimeV379.summary?'ok':'';
+    if(!options.silent)toast('账号云端备份已刷新。','ok');
+  }catch(error){
+    handleAccountCloudErrorV379(error,{silent:!!options.silent});
+  }
+  renderAccountCloudPanelV379();
+}
+async function runAccountCloudActionV379(action,task){
+  if(accountCloudRuntimeV379.busy)return;
+  setAccountCloudBusyV379(action);
+  setAccountCloudStatusV379(`${action}处理中…`,'');
+  try{await task()}
+  catch(error){handleAccountCloudErrorV379(error)}
+  finally{setAccountCloudBusyV379('');renderAccountCloudPanelV379()}
+}
+async function saveAccountCloudBackupV379(){
+  const payload=buildAccountCloudBackupV379();
+  const bytes=new Blob([payload]).size;
+  if(bytes>ACCOUNT_CLOUD_MAX_BYTES_V379)throw new Error(`当前完整备份约 ${formatBytesV376(bytes)}，超过 20MB 上限。请减少大图片或拆分题库后再试。`);
+  const result=await accountCloudRequestV379('',{method:'PUT',headers:{'Content-Type':'text/plain; charset=utf-8'},body:payload,timeoutMs:120000});
+  accountCloudRuntimeV379.authenticated=true;
+  accountCloudRuntimeV379.loginUrl='';
+  accountCloudRuntimeV379.summary=result&&result.backup?result.backup:null;
+  accountCloudRuntimeV379.loaded=true;
+  const summary=accountCloudRuntimeV379.summary;
+  accountCloudRuntimeV379.status=summary?`已保存到当前账号：${summary.bankCount} 个题库，${summary.questionCount} 道题，${summary.recordCount} 条记录。`:'已保存到当前账号。';
+  accountCloudRuntimeV379.statusKind='ok';
+  toast('已保存到当前账号。','ok');
+}
+async function prepareAccountCloudRestoreV379(){
+  const data=await accountCloudRequestV379('content',{timeoutMs:120000});
+  let envelope;
+  try{envelope=JSON.parse(String(data&&data.payload||''))}catch(_){throw new Error('账号备份内容不是有效的 JSON。')}
+  if(!envelope||envelope.app!=='Shiroha Quiz'||envelope.kind!==ACCOUNT_CLOUD_KIND_V379||!envelope.state||typeof envelope.state!=='object'||Array.isArray(envelope.state)){
+    throw new Error('账号备份内容格式不兼容，无法恢复。');
+  }
+  accountCloudRuntimeV379.pendingRestore={summary:data.backup||null,state:envelope.state,exportedAt:envelope.exportedAt||''};
+  openAccountCloudRestoreModalV379();
+  accountCloudRuntimeV379.status='已读取账号备份，请在确认框中确认覆盖恢复。';
+  accountCloudRuntimeV379.statusKind='ok';
+}
+function openAccountCloudRestoreModalV379(){
+  const pending=accountCloudRuntimeV379.pendingRestore,modal=$('#account-cloud-restore-modal-v379'),meta=$('#account-cloud-restore-meta-v379');
+  if(!pending||!modal)return;
+  const summary=pending.summary||{},parts=[];
+  if(pending.exportedAt)parts.push('导出时间：'+fmt(pending.exportedAt));
+  if(summary.updatedAt)parts.push('保存时间：'+fmt(summary.updatedAt));
+  if(summary.deviceLabel)parts.push('设备：'+summary.deviceLabel);
+  parts.push(`${Number(summary.bankCount||0)} 个题库`);
+  parts.push(`${Number(summary.questionCount||0)} 道题`);
+  parts.push(`${Number(summary.recordCount||0)} 条记录`);
+  if(meta)meta.textContent=parts.join('｜');
+  modal.hidden=false;
+}
+function closeAccountCloudRestoreModalV379(){const modal=$('#account-cloud-restore-modal-v379');if(modal)modal.hidden=true;accountCloudRuntimeV379.pendingRestore=null;}
+function applyAccountCloudStateV379(rawState){
+  let previousStateJson;
+  try{previousStateJson=JSON.stringify(state)}catch(_){throw new Error('当前本地数据过大，无法创建恢复前回滚快照。请先导出本地完整备份。')}
+  try{
+    const restored=migrateState(JSON.parse(JSON.stringify(rawState)));
+    Object.keys(state).forEach(k=>delete state[k]);
+    Object.assign(state,restored);
+    upgradeState();ensureDefaultBank();saveSilent();
+  }catch(error){
+    const previous=JSON.parse(previousStateJson);
+    Object.keys(state).forEach(k=>delete state[k]);
+    Object.assign(state,previous);
+    upgradeState();
+    throw new Error('恢复内容未能写入浏览器本地存储，已回滚到恢复前数据。请检查本地存储空间，或减少备份中的大图片。');
+  }
+}
+async function confirmAccountCloudRestoreV379(){
+  const pending=accountCloudRuntimeV379.pendingRestore;
+  if(!pending)throw new Error('没有等待恢复的账号备份。');
+  const summary=pending.summary||{};
+  applyAccountCloudStateV379(pending.state);
+  closeAccountCloudRestoreModalV379();
+  builtInRestorePromiseV252=null;
+  await restoreBuiltInBanksV252();
+  renderAll();setupEnhancedDataToolsV23();renderAccountCloudPanelV379();
+  accountCloudRuntimeV379.status=`恢复完成：${Number(summary.bankCount||0)} 个题库，${Number(summary.questionCount||0)} 道题，${Number(summary.recordCount||0)} 条记录。`;
+  accountCloudRuntimeV379.statusKind='ok';
+  renderAccountCloudPanelV379();
+  toast('账号云备份恢复完成。','ok');
+}
+function openAccountCloudLoginV379(){
+  const url=accountCloudRuntimeV379.loginUrl;
+  if(!url)return;
+  try{if(window.parent&&window.parent!==window){window.parent.location.href=url;return}}catch(_){}
+  try{window.location.href=url}catch(_){window.open(url,'_blank','noopener')}
+}
+function bindAccountCloudPanelV379(){
+  const upload=$('#account-cloud-upload-v379');if(!upload)return;
+  upload.onclick=()=>runAccountCloudActionV379('保存备份',saveAccountCloudBackupV379);
+  $('#account-cloud-refresh-v379').onclick=()=>runAccountCloudActionV379('刷新列表',()=>loadAccountCloudSummaryV379({silent:false}));
+  $('#account-cloud-restore-v379').onclick=()=>runAccountCloudActionV379('读取备份',prepareAccountCloudRestoreV379);
+  $('#account-cloud-login-v379').onclick=openAccountCloudLoginV379;
+  $('#account-cloud-restore-cancel-v379').onclick=closeAccountCloudRestoreModalV379;
+  $('#account-cloud-restore-confirm-v379').onclick=()=>runAccountCloudActionV379('恢复备份',confirmAccountCloudRestoreV379);
+  $('#account-cloud-restore-modal-v379').onclick=e=>{if(e.target.id==='account-cloud-restore-modal-v379')closeAccountCloudRestoreModalV379()};
+}
+/* SHIROHA_WEB_V37_9_ACCOUNT_CLOUD_BACKUP_END */
+
 /* SHIROHA_WEB_V37_8_WEBDAV_CLOUD_BACKUP_START
    v37.8: 手动 WebDAV 完整备份、远程历史列表与事务恢复。
 */
@@ -9623,6 +9944,9 @@ function normalizeWebdavRemoteDirV378(value){
   if(parts.some(x=>x==='.'||x==='..'))throw new Error('远端目录不能包含 . 或 .. 路径。');
   if(parts.some(x=>/[?#\u0000-\u001f]/.test(x)))throw new Error('远端目录包含不支持的字符。');
   return parts.join('/');
+}
+function webdavDeviceDirV378(config){
+  return normalizeWebdavRemoteDirV378(config.remoteDir)+'/'+DEVICE_ID_V1+'/'+USER_SCOPE_V1;
 }
 function webdavConfigFromFormV378(){
   const old=readWebdavConfigV378();
@@ -9659,7 +9983,7 @@ function webdavPublicUrlV378(url){try{const parsed=new URL(url);return parsed.or
 function webdavErrorV378(message,meta={}){const error=new Error(message);Object.assign(error,meta);return error}
 async function webdavRequestV378(config,password,relativePath,options={}){
   const method=String(options.method||'GET').toUpperCase();const url=webdavUrlV378(config,relativePath,!!options.trailingSlash);
-  const localLauncher=typeof location!=='undefined'&&location.origin==='http://127.0.0.1:51735';
+  const localLauncher=pageOriginV1()==='http://127.0.0.1:51735';
   const controller=new AbortController();const timeoutMs=Number(options.timeoutMs||30000);const timer=setTimeout(()=>controller.abort(),timeoutMs);
   const headers={...(options.headers||{})};if(config.username||password)headers.Authorization=webdavBasicAuthV378(config.username,password);
   if(localLauncher){
@@ -9673,7 +9997,7 @@ async function webdavRequestV378(config,password,relativePath,options={}){
   catch(error){
     if(error&&error.name==='AbortError')throw webdavErrorV378(`请求超时（${Math.round(timeoutMs/1000)} 秒）。`,{code:'timeout',method,url,cause:error});
     // Fetch failures do not distinguish mixed content from CORS or network errors.
-    const possibleMixedContent=typeof location!=='undefined'&&location.protocol==='https:'&&new URL(url).protocol==='http:';
+    const possibleMixedContent=pageOriginV1().startsWith('https:')&&new URL(url).protocol==='http:';
     throw webdavErrorV378('浏览器未能连接 WebDAV 服务。',{code:localLauncher?'launcher_unavailable':possibleMixedContent?'mixed_content':'network',method,url,cause:error});
   }
   finally{clearTimeout(timer)}
@@ -9701,8 +10025,8 @@ function classifyWebdavErrorV378(error){
   return {type:'WebDAV 请求失败',summary:error&&error.message||'未知错误。',suggestion:'核对地址、账号、目录权限及浏览器 CORS 配置。'};
 }
 function setWebdavDiagnosticV378(action,error,successMeta=null){
-  if(successMeta){webdavRuntimeV378.diagnostic={time:now(),action,method:successMeta.method||'',url:webdavPublicUrlV378(successMeta.url||''),origin:typeof location!=='undefined'?location.origin:'',status:successMeta.status||'',type:'连接正常',summary:successMeta.summary||'请求成功。',suggestion:'可继续上传或读取远程备份。'};return}
-  const info=classifyWebdavErrorV378(error);webdavRuntimeV378.diagnostic={time:now(),action,method:error&&error.method||'',url:webdavPublicUrlV378(error&&error.url||''),origin:typeof location!=='undefined'?location.origin:'',status:error&&error.status||'',type:info.type,summary:info.summary,suggestion:info.suggestion};
+  if(successMeta){webdavRuntimeV378.diagnostic={time:now(),action,method:successMeta.method||'',url:webdavPublicUrlV378(successMeta.url||''),origin:pageOriginV1(),status:successMeta.status||'',type:'连接正常',summary:successMeta.summary||'请求成功。',suggestion:'可继续上传或读取远程备份。'};return}
+  const info=classifyWebdavErrorV378(error);webdavRuntimeV378.diagnostic={time:now(),action,method:error&&error.method||'',url:webdavPublicUrlV378(error&&error.url||''),origin:pageOriginV1(),status:error&&error.status||'',type:info.type,summary:info.summary,suggestion:info.suggestion};
 }
 function webdavDiagnosticTextV378(){
   const d=webdavRuntimeV378.diagnostic;if(!d)return 'Shiroha Quiz WebDAV：尚无诊断信息。';
@@ -9732,7 +10056,9 @@ function bindWebdavPanelV378(){
 }
 function renderWebdavPanelV378(forceForm=false){
   if(!$('#webdav-panel-v378'))return;if(forceForm||!webdavRuntimeV378.formLoaded)fillWebdavFormV378();
-  const config=readWebdavConfigV378(),configured=!!config.endpoint;const chip=$('#webdav-status-chip-v378');if(chip){chip.textContent=webdavRuntimeV378.busy?webdavRuntimeV378.action+'中':(configured?'已配置':'未配置');chip.className='webdav-chip-v378 '+(webdavRuntimeV378.statusKind||(configured?'ok':''))}
+  const config=readWebdavConfigV378(),configured=!!config.endpoint;
+  const deviceInfo=$('#webdav-device-info-v378');if(deviceInfo){let deviceDir='';try{deviceDir=webdavDeviceDirV378(config)}catch(_){deviceDir=String(config.remoteDir||'')}deviceInfo.textContent=`当前设备：${DEVICE_LABEL_V1}（${DEVICE_ID_V1}）｜云端目录：${deviceDir}`}
+  const chip=$('#webdav-status-chip-v378');if(chip){chip.textContent=webdavRuntimeV378.busy?webdavRuntimeV378.action+'中':(configured?'已配置':'未配置');chip.className='webdav-chip-v378 '+(webdavRuntimeV378.statusKind||(configured?'ok':''))}
   const status=$('#webdav-status-v378');if(status){status.textContent=webdavRuntimeV378.status||(configured?'配置已载入，可测试连接或刷新列表。':'填写地址后可测试连接。');status.className='notice '+(webdavRuntimeV378.statusKind||'')}
   const summary=$('#webdav-last-summary-v378');if(summary)summary.textContent=config.lastUploadAt?`最近上传：${fmt(config.lastUploadAt)}｜${config.lastUploadFile||'—'}｜${formatBytesV376(config.lastUploadSize||0)}｜SHA-256 ${String(config.lastUploadSha||'').slice(0,12)}…`:'尚无成功上传记录。';
   ['#webdav-save-v378','#webdav-test-v378','#webdav-clear-v378','#webdav-upload-v378','#webdav-refresh-v378','#webdav-restore-confirm-v378'].forEach(id=>{const el=$(id);if(el)el.disabled=webdavRuntimeV378.busy});
@@ -9744,7 +10070,7 @@ async function testWebdavConnectionV378(){
   setWebdavDiagnosticV378('测试连接',null,{method:'PROPFIND',url:config.endpoint,status:response.status,summary:'WebDAV 根地址可访问。'});setWebdavStatusV378(`连接成功（HTTP ${response.status}）。可上传备份或刷新远程列表。`,'ok');toast('WebDAV 连接成功。','ok');
 }
 async function ensureWebdavDirectoryV378(config,password){
-  const parts=normalizeWebdavRemoteDirV378(config.remoteDir).split('/');let path='';
+  const parts=webdavDeviceDirV378(config).split('/');let path='';
   for(const part of parts){path=path?path+'/'+part:part;await webdavRequestV378(config,password,path,{method:'MKCOL',acceptStatuses:[200,201,204,405]})}
 }
 async function sha256HexV378(bytes){
@@ -9754,11 +10080,11 @@ async function sha256HexV378(bytes){
 function webdavTimestampV378(date=new Date()){return date.toISOString().replace(/[-:]/g,'').replace('T','-').slice(0,15)}
 async function uploadWebdavBackupV378(){
   const config=webdavConfigFromFormV378(),password=webdavPasswordFromFormV378();
-  let text;try{text=JSON.stringify(buildBackupPayloadV23(state.banks||[],'all_data',true))}catch(error){if(typeof isStringTooLargeErrorV376==='function'&&isStringTooLargeErrorV376(error))throw webdavErrorV378('当前完整备份过大，浏览器无法生成上传文本。请先减少大图片或拆分题库。',{code:'payload_too_large'});throw error}
-  const bytes=new TextEncoder().encode(text),sha=await sha256HexV378(bytes),fileName=`shiroha-web-backup-${webdavTimestampV378()}-${sha.slice(0,8)}.json`,remoteDir=normalizeWebdavRemoteDirV378(config.remoteDir);
+  let text;try{const payload=buildBackupPayloadV23(state.banks||[],'all_data',true);payload.deviceId=DEVICE_ID_V1;payload.deviceLabel=DEVICE_LABEL_V1;payload.userScope=USER_SCOPE_V1;text=JSON.stringify(payload)}catch(error){if(typeof isStringTooLargeErrorV376==='function'&&isStringTooLargeErrorV376(error))throw webdavErrorV378('当前完整备份过大，浏览器无法生成上传文本。请先减少大图片或拆分题库。',{code:'payload_too_large'});throw error}
+  const bytes=new TextEncoder().encode(text),sha=await sha256HexV378(bytes),fileName=`shiroha-web-backup-${webdavTimestampV378()}-${sha.slice(0,8)}.json`,remoteDir=webdavDeviceDirV378(config);
   await ensureWebdavDirectoryV378(config,password);
   const fileResponse=await webdavRequestV378(config,password,remoteDir+'/'+fileName,{method:'PUT',headers:{'Content-Type':'application/json; charset=utf-8'},body:bytes,timeoutMs:120000,acceptStatuses:[200,201,204]});
-  const questionCount=(state.banks||[]).reduce((n,b)=>n+(b.questions||[]).length,0),manifest={kind:'shiroha_quiz_webdav_latest',version:1,app:'Shiroha Quiz',appVersion:APP_VERSION,updatedAt:now(),fileName,sha256:sha,sizeBytes:bytes.byteLength,bankCount:(state.banks||[]).length,questionCount};
+  const questionCount=(state.banks||[]).reduce((n,b)=>n+(b.questions||[]).length,0),manifest={kind:'shiroha_quiz_webdav_latest',version:1,app:'Shiroha Quiz',appVersion:APP_VERSION,updatedAt:now(),fileName,sha256:sha,sizeBytes:bytes.byteLength,bankCount:(state.banks||[]).length,questionCount,recordCount:(state.records||[]).length,deviceId:DEVICE_ID_V1,deviceLabel:DEVICE_LABEL_V1,userScope:USER_SCOPE_V1};
   let manifestWarning='';try{await webdavRequestV378(config,password,remoteDir+'/latest.json',{method:'PUT',headers:{'Content-Type':'application/json; charset=utf-8'},body:JSON.stringify(manifest),acceptStatuses:[200,201,204]})}catch(error){manifestWarning='；备份文件已上传，但 latest.json 更新失败';setWebdavDiagnosticV378('更新 latest.json',error)}
   const saved={...config,lastUploadAt:manifest.updatedAt,lastUploadFile:fileName,lastUploadSize:bytes.byteLength,lastUploadSha:sha};storeWebdavConfigV378(saved,password);
   try{await loadWebdavBackupListV378(config,password)}catch(error){manifestWarning+='；远程列表刷新失败';setWebdavDiagnosticV378('刷新列表',error)}
@@ -9786,17 +10112,17 @@ function parseWebdavBackupListV378(xmlText){
   rows.forEach(item=>{const parsed=Date.parse(item.date||'');item.dateText=Number.isFinite(parsed)?fmt(new Date(parsed).toISOString()):'时间未知'});return rows.sort((a,b)=>b.fileName.localeCompare(a.fileName));
 }
 async function loadWebdavBackupListV378(config,password){
-  const remoteDir=normalizeWebdavRemoteDirV378(config.remoteDir),response=await webdavRequestV378(config,password,remoteDir,{method:'PROPFIND',trailingSlash:true,headers:{Depth:'1','Content-Type':'application/xml; charset=utf-8'},body:'<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/><d:getcontentlength/><d:getetag/><d:resourcetype/></d:prop></d:propfind>',acceptStatuses:[207]});
+  const remoteDir=webdavDeviceDirV378(config),response=await webdavRequestV378(config,password,remoteDir,{method:'PROPFIND',trailingSlash:true,headers:{Depth:'1','Content-Type':'application/xml; charset=utf-8'},body:'<?xml version="1.0" encoding="utf-8"?><d:propfind xmlns:d="DAV:"><d:prop><d:getlastmodified/><d:getcontentlength/><d:getetag/><d:resourcetype/></d:prop></d:propfind>',acceptStatuses:[207]});
   webdavRuntimeV378.backups=parseWebdavBackupListV378(await response.text());webdavRuntimeV378.latestFile='';webdavRuntimeV378.latestManifest=null;
   try{const latest=await webdavRequestV378(config,password,remoteDir+'/latest.json',{method:'GET',acceptStatuses:[200,404]});if(latest.status===200){const manifest=JSON.parse(await latest.text());if(manifest&&WEBDAV_BACKUP_FILE_RE_V378.test(String(manifest.fileName||''))){webdavRuntimeV378.latestFile=manifest.fileName;webdavRuntimeV378.latestManifest=manifest}}}catch(_){}
   renderWebdavPanelV378();return response;
 }
 async function refreshWebdavBackupsV378(){
-  const config=webdavConfigFromFormV378(),password=webdavPasswordFromFormV378(),response=await loadWebdavBackupListV378(config,password);setWebdavDiagnosticV378('刷新列表',null,{method:'PROPFIND',url:webdavUrlV378(config,config.remoteDir,true),status:response.status,summary:`读取到 ${webdavRuntimeV378.backups.length} 个应用备份。`});setWebdavStatusV378(`远程列表已刷新，共 ${webdavRuntimeV378.backups.length} 个备份。`,'ok');
+  const config=webdavConfigFromFormV378(),password=webdavPasswordFromFormV378(),response=await loadWebdavBackupListV378(config,password);setWebdavDiagnosticV378('刷新列表',null,{method:'PROPFIND',url:webdavUrlV378(config,webdavDeviceDirV378(config),true),status:response.status,summary:`读取到 ${webdavRuntimeV378.backups.length} 个本设备备份。`});setWebdavStatusV378(`远程列表已刷新，共 ${webdavRuntimeV378.backups.length} 个备份。`,'ok');
 }
 async function prepareWebdavRestoreV378(fileName){
   if(!WEBDAV_BACKUP_FILE_RE_V378.test(String(fileName||'')))throw webdavErrorV378('远程文件名不符合 Shiroha Quiz 备份规则。',{code:'invalid_file'});
-  const config=webdavConfigFromFormV378(),password=webdavPasswordFromFormV378(),remoteDir=normalizeWebdavRemoteDirV378(config.remoteDir),response=await webdavRequestV378(config,password,remoteDir+'/'+fileName,{method:'GET',timeoutMs:120000,acceptStatuses:[200]});
+  const config=webdavConfigFromFormV378(),password=webdavPasswordFromFormV378(),remoteDir=webdavDeviceDirV378(config),response=await webdavRequestV378(config,password,remoteDir+'/'+fileName,{method:'GET',timeoutMs:120000,acceptStatuses:[200]});
   const bytes=new Uint8Array(await response.arrayBuffer()),sha=await sha256HexV378(bytes),expected=String(fileName).match(WEBDAV_BACKUP_FILE_RE_V378)[3].toLowerCase();if(sha.slice(0,8)!==expected)throw webdavErrorV378('备份文件 SHA-256 与文件名不一致，已停止恢复。',{code:'sha_mismatch',method:'GET',url:webdavUrlV378(config,remoteDir+'/'+fileName)});
   const manifest=webdavRuntimeV378.latestManifest;if(manifest&&manifest.fileName===fileName&&manifest.sha256&&String(manifest.sha256).toLowerCase()!==sha)throw webdavErrorV378('备份文件 SHA-256 与 latest.json 不一致，已停止恢复。',{code:'sha_mismatch',method:'GET',url:webdavUrlV378(config,remoteDir+'/'+fileName)});
   let data;try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}catch(_){throw webdavErrorV378('远程备份不是有效的 UTF-8 JSON。',{code:'json_invalid'})}
@@ -9806,10 +10132,11 @@ async function prepareWebdavRestoreV378(fileName){
 }
 function openWebdavRestoreModalV378(){
   const pending=webdavRuntimeV378.pendingRestore,modal=$('#webdav-restore-modal-v378'),meta=$('#webdav-restore-meta-v378');if(!pending||!modal)return;
-  if(meta)meta.textContent=`文件：${pending.fileName}｜导出时间：${pending.exportedAt?fmt(pending.exportedAt):'未知'}｜${pending.normalized.banks.length} 个题库｜${pending.questionCount} 道题｜${formatBytesV376(pending.bytes)}｜SHA-256 ${pending.sha.slice(0,12)}…`;
+  const backupDevice=pending.data&&(pending.data.deviceLabel||pending.data.deviceId)?`设备：${pending.data.deviceLabel||'未知'}${pending.data.deviceId?'（'+pending.data.deviceId+'）':''}｜`:'';
+  if(meta)meta.textContent=`${backupDevice}文件：${pending.fileName}｜导出时间：${pending.exportedAt?fmt(pending.exportedAt):'未知'}｜${pending.normalized.banks.length} 个题库｜${pending.questionCount} 道题｜${formatBytesV376(pending.bytes)}｜SHA-256 ${pending.sha.slice(0,12)}…`;
   const mode=$('#webdav-restore-mode-v378');if(mode)mode.value='merge';syncWebdavRestoreWarningV378();modal.hidden=false;
 }
-function syncWebdavRestoreWarningV378(){const overwrite=$('#webdav-restore-mode-v378')?.value==='overwrite',warning=$('#webdav-restore-warning-v378');if(warning){warning.textContent=overwrite?'覆盖恢复会替换当前全部题库、错题、收藏、记录和设置；写入失败会自动回滚。':'合并恢复会保留当前数据，并追加备份题库；同名题库会自动改名。';warning.className=overwrite?'notice warn':'muted'}}
+function syncWebdavRestoreWarningV378(){const overwrite=$('#webdav-restore-mode-v378')?.value==='overwrite',warning=$('#webdav-restore-warning-v378');if(warning){warning.textContent=overwrite?'覆盖恢复会替换当前设备与账号的全部题库、错题、收藏、记录和设置；写入失败会自动回滚。':'合并恢复会保留当前数据，并追加备份题库；同名题库会自动改名。';warning.className=overwrite?'notice warn':'muted'}}
 function closeWebdavRestoreModalV378(){const modal=$('#webdav-restore-modal-v378');if(modal)modal.hidden=true;webdavRuntimeV378.pendingRestore=null}
 function applyNormalizedBackupV378(normalized,mode){
   let previousStateJson;try{previousStateJson=JSON.stringify(state)}catch(_){throw new Error('当前本地数据过大，无法创建恢复前回滚快照。请先导出本地完整备份。')}
@@ -9994,14 +10321,14 @@ function submitExam(auto){
 function renderExamResult(rec){
   const typeRows=Object.entries(rec.byType||{}).map(([t,v])=>`<tr><td>${label(t)}</td><td>${v.correct}/${v.total}</td><td>${Number(v.score.toFixed? v.score.toFixed(1):v.score)}/${v.fullScore}</td></tr>`).join('');
   let html=`<div class="exam-focus-head"><div><b>考试结果</b><span>${esc(rec.name||'模拟考试')}</span></div><div class="exam-head-actions"><button class="primary focus-mini-btn" id="exam-back-setup" type="button">返回考试设置</button></div></div><div class="score-card"><div class="metric"><span>得分</span><b>${rec.score}/${rec.totalScore}</b></div><div class="metric"><span>结果</span><b>${rec.passed?'合格':'未合格'}</b></div><div class="metric"><span>正确率</span><b>${rec.accuracy}%</b></div><div class="metric"><span>用时</span><b>${rec.duration}秒</b></div></div><div class="notice ${rec.passed?'ok':'warn'}">${esc(rec.name||'模拟考试')}：及格线 ${rec.passScore} 分，${rec.autoSubmitted?'系统已自动交卷。':'已交卷。'}</div>${typeRows?`<div class="table-wrap"><table><thead><tr><th>题型</th><th>正确</th><th>得分</th></tr></thead><tbody>${typeRows}</tbody></table></div>`:''}`;
-  exam.items.forEach((item,i)=>{const q=examQuestionV113(item),key=examItemKeyV113(item),ans=exam.answers[key]||[],order=sessionOptionOrder(exam,item);html+=`<div class="exam-q" data-result-qid="${esc(key)}">${questionHtml(examRenderQuestionV113(item),true,i+1,order)}<div class="feedback ${sameAnswerForQuestion(q,ans,q.answer)?'ok':'bad'}">${feedbackAnswerHtmlV58914(q,ans,order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}${conceptEvidenceHtmlV2026(q)}</div></div>`});
+  exam.items.forEach((item,i)=>{const q=examQuestionV113(item),key=examItemKeyV113(item),ans=exam.answers[key]||[],order=sessionOptionOrder(exam,item);html+=`<div class="exam-q" data-result-qid="${esc(key)}">${questionHtml(examRenderQuestionV113(item),true,i+1,order)}<div class="feedback ${sameAnswerForQuestion(q,ans,q.answer)?'ok':'bad'}">${feedbackAnswerHtmlV58914(q,ans,order)}${q.analysis?'<br>解析：'+renderQuestionContent(q.analysis):''}${conceptEvidenceHtmlV2026(q,order)}</div></div>`});
   $('#exam-card').innerHTML=html;
   $('#exam-back-setup').onclick=()=>exitExamFocus();
   exam.items.forEach(item=>{const q=examQuestionV113(item),key=examItemKeyV113(item);markOptions(`#exam-card [data-result-qid="${CSS.escape(key)}"]`,q,exam.answers[key]||[])});
 }
 /* SHIROHA_WEB_V28_2_LAYOUT_AND_IMMERSIVE_FIX_END */
 
-function resetData(){if(confirm('确定清除全部本地数据？默认题库也会重新初始化。')){clearStoredState();location.reload()}}
+function resetData(){if(confirm('确定清除全部本地数据？默认题库也会重新初始化。')){clearStoredState();reloadAppV1()}}
 
 /* SHIROHA_WEB_V45_BANK_EDITOR_AND_FOCUS_NAV_START */
 function switchViewV45(viewId){

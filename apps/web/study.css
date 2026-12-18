@@ -182,4 +182,14 @@ html[data-study-mode=dark] body #settings .card .ghost {background:var(--bg)!imp
 .concept-quote-v2026 {margin-top:6px;padding:8px 10px;border-radius:8px;background:var(--blue2);white-space:pre-wrap;word-break:break-word;color:var(--ink)}
 .bank-preview-concepts-v2026 {display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .bank-preview-concepts-v2026 .concept-chip-v2026 {font-size:11px;padding:1px 7px}
+/* 2026-12-18 逐项解析（讲透版逐选项辨析；练习反馈 / 考试结果 / 记录详情共用） */
+.option-analysis-v379 {margin-top:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);text-align:left;white-space:normal;line-height:1.6}
+.option-analysis-head-v379 {font-size:13px;font-weight:700;margin-bottom:6px}
+.option-analysis-list-v379 {list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.option-analysis-item-v379 {display:flex;gap:6px;align-items:flex-start;font-size:13px}
+.option-analysis-key-v379 {font-weight:700;min-width:1.4em}
+.option-analysis-mark-v379 {font-weight:700}
+.option-analysis-item-v379.right .option-analysis-key-v379, .option-analysis-item-v379.right .option-analysis-mark-v379 {color:#15803d}
+.option-analysis-item-v379.wrong .option-analysis-mark-v379 {color:#b91c1c}
+.option-analysis-text-v379 {flex:1;word-break:break-word}
 
