@@ -8614,7 +8614,7 @@ function migrateMzySplitV2026(){
       if(d.sourceBankId)ids.add(d.sourceBankId);
     });
     if(r.bankId==='mzy-2023'&&touched){
-      if(ids.size===1)r.bankId=[...ids][0];
+      if(ids.size===1){r.bankId=[...ids][0];r.bankName=nameOf(r.bankId);if(r.scopeName)r.scopeName=r.bankName}
       else{r.bankId='';r.scopeType='GROUP';if(group){r.scopeName=group;r.bankName=group}}
     }
   });

@@ -105,10 +105,10 @@ async function main(){
     favorites:{'mzy-2023':[philFirst]},
     crossPlatformMeta:{favoriteQuestions:{'mzy-2023':{[philFirst]:{favoritedAt:123}}}},
     records:[
-      {id:'r-mix',mode:'练习',bankId:'mzy-2023',scopeType:'BANK',total:2,answered:2,correct:1,wrong:1,details:[
+      {id:'r-mix',mode:'练习',bankId:'mzy-2023',bankName:'马克思主义基本原理（2023版）题库',scopeType:'BANK',total:2,answered:2,correct:1,wrong:1,details:[
         {questionId:philFirst,sourceBankId:'mzy-2023',sourceBankName:'旧',chosen:['A'],correct:true},
         {questionId:econFirst,sourceBankId:'mzy-2023',sourceBankName:'旧',chosen:['B'],correct:false}]},
-      {id:'r-one',mode:'练习',bankId:'mzy-2023',scopeType:'BANK',total:1,answered:1,correct:1,wrong:0,details:[
+      {id:'r-one',mode:'练习',bankId:'mzy-2023',bankName:'马克思主义基本原理（2023版）题库',scopeType:'BANK',total:1,answered:1,correct:1,wrong:0,details:[
         {questionId:philFirst,sourceBankId:'mzy-2023',sourceBankName:'旧',chosen:['A'],correct:true}]}
     ],
     settings:{practiceScope:{type:'bank',value:'mzy-2023'}}};
@@ -134,6 +134,9 @@ async function main(){
   assert.equal(rmix.bankId,'');
   assert.equal(rmix.scopeType,'GROUP');
   assert.equal(rone.bankId,'mzy-2023-philosophy');
+  assert.equal(rone.bankName,'哲学');
+  assert.equal(rmix.bankName,GROUP);
+  assert.equal(rmix.scopeName,GROUP);
   assert.equal(rone.details[0].sourceBankId,'mzy-2023-philosophy');
   assert.equal(st.wrongBook['mzy-2023-philosophy'][0].id,philFirst);
   console.log('MZY split: normalize fields, concept block, localStorage slimming, module group restore, reload and old-state migration passed');
